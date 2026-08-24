@@ -1,0 +1,102 @@
+namespace MawgliWallpaper.Core;
+
+public sealed class SceneEditor
+{
+    private readonly Stack<Scene> _undo = new();
+    private readonly Stack<Scene> _redo = new();
+    public Scene Scene { get; }
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    public SceneEditor(Scene scene) => Scene = scene;
+
+    public GameObject AddImage(string assetPath, string preferredName, Vector2 size)
+    {
+        GameObject? created = null;
+        Change(() =>
+        {
+            created = new GameObject { Name = UniqueName(preferredName), Transform = { Size = size } };
+            created.Components.Add(new ImageComponent { AssetPath = assetPath });
+            Scene.Objects.Add(created);
+        });
+        return created!;
+    }
+
+    public bool Delete(Guid id) => ChangeIf(() =>
+    {
+        var index = IndexOf(id); if (index < 0) return false; Scene.Objects.RemoveAt(index); return true;
+    });
+
+    public bool Rename(Guid id, string name) => ChangeIf(() =>
+    {
+        var item = Find(id); if (item is null || string.IsNullOrWhiteSpace(name)) return false;
+        var unique = UniqueName(name.Trim(), id); if (item.Name == unique) return false; item.Name = unique; return true;
+    });
+
+    public bool SetTransform(Guid id, Transform transform) => ChangeIf(() =>
+    {
+        var item = Find(id); if (item is null || SameTransform(item.Transform, transform)) return false; CopyTransform(transform, item.Transform); return true;
+    });
+
+    public bool MoveUp(Guid id) => Move(id, 1);
+    public bool MoveDown(Guid id) => Move(id, -1);
+
+    public GameObject? Duplicate(Guid id)
+    {
+        GameObject? duplicate = null;
+        ChangeIf(() =>
+        {
+            var index = IndexOf(id); if (index < 0) return false;
+            duplicate = CloneObject(Scene.Objects[index], true); duplicate.Name = UniqueName($"{Scene.Objects[index].Name} Copy");
+            Scene.Objects.Insert(index + 1, duplicate); return true;
+        });
+        return duplicate;
+    }
+
+    public Scene Capture() => CloneScene(Scene);
+    public void CommitExternalChange(Scene before)
+    {
+        if (Equivalent(before, Scene)) return; _undo.Push(CloneScene(before)); _redo.Clear();
+    }
+
+    public bool Undo()
+    {
+        if (_undo.Count == 0) return false; _redo.Push(CloneScene(Scene)); Restore(_undo.Pop()); return true;
+    }
+    public bool Redo()
+    {
+        if (_redo.Count == 0) return false; _undo.Push(CloneScene(Scene)); Restore(_redo.Pop()); return true;
+    }
+
+    private bool Move(Guid id, int delta) => ChangeIf(() =>
+    {
+        var index = IndexOf(id); var target = index + delta; if (index < 0 || target < 0 || target >= Scene.Objects.Count) return false;
+        (Scene.Objects[index], Scene.Objects[target]) = (Scene.Objects[target], Scene.Objects[index]); return true;
+    });
+    private void Change(Action action) { var before = CloneScene(Scene); action(); _undo.Push(before); _redo.Clear(); }
+    private bool ChangeIf(Func<bool> action) { var before = CloneScene(Scene); if (!action()) return false; _undo.Push(before); _redo.Clear(); return true; }
+    private int IndexOf(Guid id) => Scene.Objects.FindIndex(x => x.Id == id);
+    private GameObject? Find(Guid id) => Scene.Objects.FirstOrDefault(x => x.Id == id);
+    private string UniqueName(string preferred, Guid? except = null)
+    {
+        var baseName = string.IsNullOrWhiteSpace(preferred) ? "Image" : preferred.Trim(); var candidate = baseName; var number = 2;
+        while (Scene.Objects.Any(x => x.Id != except && x.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase))) candidate = $"{baseName} {number++}";
+        return candidate;
+    }
+    private void Restore(Scene snapshot) { Scene.Objects.Clear(); foreach (var item in snapshot.Objects) Scene.Objects.Add(CloneObject(item, false)); }
+    private static bool Equivalent(Scene left, Scene right) => System.Text.Json.JsonSerializer.Serialize(left) == System.Text.Json.JsonSerializer.Serialize(right);
+    public static Scene CloneScene(Scene source) { var clone = new Scene(); foreach (var item in source.Objects) clone.Objects.Add(CloneObject(item, false)); return clone; }
+    public static GameObject CloneObject(GameObject source, bool newId)
+    {
+        var clone = new GameObject { Id = newId ? Guid.NewGuid() : source.Id, Name = source.Name, Enabled = source.Enabled };
+        CopyTransform(source.Transform, clone.Transform);
+        foreach (var component in source.Components) clone.Components.Add(component switch { ImageComponent image => new ImageComponent { Enabled = image.Enabled, AssetPath = image.AssetPath }, _ => throw new NotSupportedException($"Unsupported component: {component.GetType().Name}") });
+        return clone;
+    }
+    private static void CopyTransform(Transform source, Transform target)
+    {
+        target.Position = source.Position; target.Size = new(Math.Max(1, source.Size.X), Math.Max(1, source.Size.Y)); target.Scale = source.Scale;
+        target.Rotation = source.Rotation; target.Opacity = Math.Clamp(source.Opacity, 0, 1);
+    }
+    private static bool SameTransform(Transform a, Transform b) => a.Position == b.Position && a.Size == b.Size && a.Scale == b.Scale && a.Rotation == b.Rotation && a.Opacity == b.Opacity;
+}

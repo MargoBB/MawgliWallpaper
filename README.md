@@ -1,6 +1,8 @@
-# Mawgli Wallpaper — Stage 1 vertical slice
+# Mawgli Wallpaper — Stage 3A scene objects
 
-The solution contains only the first vertical slice: create a scene, import an image into a versioned `.mwp` ZIP archive, save and load the project, and render the scene through Direct3D 11 in a normal application window.
+The solution contains the original vertical slice (scene → image → `.mwp` save/load → Direct3D 11 rendering), the explicitly invoked safe wallpaper Runtime from Stage 2, and the Stage 3A object editor.
+
+Stage 3A treats an image as a scene object that references an imported asset. In the Editor use `Add Object → Image`; each object has its own stable ID, name, transform, size, opacity, z-order, and image component. The hierarchy and canvas support selection, dragging, renaming, deletion, duplication, ordering, undo, and redo. Projects with multiple objects round-trip through the same versioned `.mwp` format used by Runtime.
 
 Stage 2 adds an explicitly invoked, reversible WorkerW wallpaper mode. It never changes display, DPI, taskbar, Explorer, personalization, registry, startup, or other Windows settings. Both startup flags default to `false`; no startup mechanism is implemented in this stage.
 

@@ -73,11 +73,10 @@ public sealed class DirectX11Renderer : IRenderer
             if (!File.Exists(path)) continue;
             var bitmap = GetBitmap(path);
             var t = item.Transform;
-            var center = new System.Numerics.Vector2(t.Position.X + bitmap.Size.Width * t.Scale.X / 2,
-                t.Position.Y + bitmap.Size.Height * t.Scale.Y / 2);
-            context.Transform = Matrix3x2.CreateScale(t.Scale.X, t.Scale.Y, new System.Numerics.Vector2(t.Position.X, t.Position.Y))
-                * Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center) * sceneTransform;
-            context.DrawBitmap(bitmap, t.Opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear);
+            var width = Math.Max(1, t.Size.X * t.Scale.X); var height = Math.Max(1, t.Size.Y * t.Scale.Y);
+            var center = new System.Numerics.Vector2(t.Position.X + width / 2, t.Position.Y + height / 2);
+            context.Transform = Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center) * sceneTransform;
+            context.DrawBitmap(bitmap, new Rect(t.Position.X, t.Position.Y, width, height), Math.Clamp(t.Opacity, 0, 1), Vortice.Direct2D1.BitmapInterpolationMode.Linear, new Rect(0, 0, bitmap.Size.Width, bitmap.Size.Height));
             drawCalls++;
         }
         context.Transform = Matrix3x2.Identity;

@@ -33,6 +33,7 @@ public sealed class ImageComponent : Component
 public sealed class Transform
 {
     public Vector2 Position { get; set; } = Vector2.Zero;
+    public Vector2 Size { get; set; } = new(100, 100);
     public Vector2 Scale { get; set; } = Vector2.One;
     public float Rotation { get; set; }
     public float Opacity { get; set; } = 1f;
@@ -46,8 +47,8 @@ public readonly record struct Vector2(float X, float Y)
 
 public sealed class WallpaperProject
 {
-    public const int CurrentVersion = 1;
-    public int Version { get; init; } = CurrentVersion;
+    public const int CurrentVersion = 2;
+    public int Version { get; set; } = CurrentVersion;
     public string Name { get; set; } = "Untitled";
     public Resolution Resolution { get; set; } = new();
     public Scene Scene { get; set; } = new();

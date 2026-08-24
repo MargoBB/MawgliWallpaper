@@ -34,18 +34,32 @@ public sealed class ProjectArchive
         Resolution = new Resolution { Width = width, Height = height }
     };
 
-    public void AddImage(WallpaperProject project, string sourcePath)
+    public string ImportAsset(WallpaperProject project, string sourcePath)
     {
         if (!File.Exists(sourcePath)) throw new FileNotFoundException("Image was not found.", sourcePath);
+        var existing = PendingAssets.FirstOrDefault(x => ReferenceEquals(x.Key.Item1, project) && Path.GetFullPath(x.Value).Equals(Path.GetFullPath(sourcePath), StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(existing.Key.Item2)) return existing.Key.Item2;
         var safeName = Path.GetFileName(sourcePath);
         var assetPath = $"assets/{Guid.NewGuid():N}_{safeName}";
+        PendingAssets[(project, assetPath)] = sourcePath;
+        return assetPath;
+    }
+
+    public void AddImage(WallpaperProject project, string sourcePath)
+    {
+        var assetPath = ImportAsset(project, sourcePath);
         var item = new GameObject { Name = Path.GetFileNameWithoutExtension(sourcePath) };
         item.Components.Add(new ImageComponent { AssetPath = assetPath });
         project.Scene.Objects.Add(item);
-        PendingAssets[(project, assetPath)] = sourcePath;
     }
 
     private readonly Dictionary<(WallpaperProject, string), string> PendingAssets = new();
+
+    public bool TryResolveAsset(WallpaperProject project, string assetPath, out string path)
+    {
+        if (PendingAssets.TryGetValue((project, assetPath), out var source) && File.Exists(source)) { path = source; return true; }
+        path = string.Empty; return false;
+    }
 
     public void Save(WallpaperProject project, string destination)
     {
@@ -60,7 +74,7 @@ public sealed class ProjectArchive
         {
             var manifest = archive.CreateEntry("project.json", CompressionLevel.Optimal);
             using (var stream = manifest.Open()) JsonSerializer.Serialize(stream, project, JsonOptions);
-            foreach (var image in project.Scene.Objects.SelectMany(o => o.Components).OfType<ImageComponent>())
+            foreach (var image in project.Scene.Objects.SelectMany(o => o.Components).OfType<ImageComponent>().DistinctBy(x => x.AssetPath, StringComparer.OrdinalIgnoreCase))
             {
                 if (!PendingAssets.TryGetValue((project, image.AssetPath), out var source)) continue;
                 archive.CreateEntryFromFile(source, image.AssetPath, CompressionLevel.Optimal);
@@ -80,8 +94,14 @@ public sealed class ProjectArchive
             var manifest = Path.Combine(working, "project.json");
             var project = JsonSerializer.Deserialize<WallpaperProject>(File.ReadAllText(manifest), JsonOptions)
                 ?? throw new InvalidDataException("Project manifest is empty.");
-            if (project.Version != WallpaperProject.CurrentVersion)
+            if (project.Version is < 1 or > WallpaperProject.CurrentVersion)
                 throw new InvalidDataException($"Unsupported project version: {project.Version}.");
+            if (project.Version == 1)
+            {
+                foreach (var item in project.Scene.Objects)
+                    item.Transform.Size = new(project.Resolution.Width, project.Resolution.Height);
+                project.Version = WallpaperProject.CurrentVersion;
+            }
             foreach (var image in project.Scene.Objects.SelectMany(o => o.Components).OfType<ImageComponent>())
             {
                 var extracted = Path.Combine(working, image.AssetPath.Replace('/', Path.DirectorySeparatorChar));
