@@ -26,6 +26,7 @@
             <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
                 <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp"/></Viewbox>
             </Border>
+            <Border x:Name="PerformanceOverlay" Grid.Column="1" Panel.ZIndex="100" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Padding="10" Background="#DD11151E" BorderBrush="#FFD54A" BorderThickness="1" IsHitTestVisible="False"><TextBlock x:Name="PerformanceText" Foreground="White" FontFamily="Consolas" FontSize="12"/></Border>
             <GroupBox Grid.Column="2" Header="INSPECTOR" Foreground="White" Margin="10,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="10">
                     <TextBlock x:Name="NoSelectionText" Text="No object selected" Foreground="#8D95A8" HorizontalAlignment="Center" Margin="0,25"/>

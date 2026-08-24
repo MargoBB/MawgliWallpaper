@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -52,6 +54,8 @@ public partial class MainWindow : Window
     private Guid? _hierarchyDragId;
     private WpfListBoxItem? _dropIndicator;
     private int _dropInsertionIndex;
+    private readonly EditorDragProfiler _dragProfiler = new();
+    private bool _profilingEnabled;
 
     public MainWindow()
     {
@@ -59,7 +63,9 @@ public partial class MainWindow : Window
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene);
         var monitors = new List<MonitorChoice> { new("All Monitors", null) };
         monitors.AddRange(System.Windows.Forms.Screen.AllScreens.Select((screen, index) => new MonitorChoice($"Monitor {index}: {screen.DeviceName}", screen.DeviceName)));
-        MonitorSelector.ItemsSource = monitors; _widgetTimer.Tick += (_, _) => UpdateWidgetPreviews(); _widgetTimer.Start(); RefreshAll("New scene");
+        MonitorSelector.ItemsSource = monitors; _widgetTimer.Tick += (_, _) => { UpdateWidgetPreviews(); UpdatePerformanceOverlay(); }; _widgetTimer.Start();
+        SceneCanvas.LayoutUpdated += (_, _) => { if (_profilingEnabled) _dragProfiler.LayoutUpdated(); }; CompositionTarget.Rendering += CompositionTarget_Rendering; RefreshAll("New scene");
+        if (Environment.GetEnvironmentVariable("MAWGLI_EDITOR_DIAGNOSTICS_OUTPUT") is { Length: > 0 } output) Loaded += async (_, _) => await RunAutomatedDiagnosticsAsync(output);
     }
 
     private GameObject? Selected => _selectedId is Guid id ? _project.Scene.Objects.FirstOrDefault(x => x.Id == id) : null;
@@ -190,6 +196,7 @@ public partial class MainWindow : Window
             SceneCanvas.Children.Add(border);
         }
         if (Selected is { Enabled: true } selected) AddTransformHandles(selected);
+        if (_profilingEnabled) _dragProfiler.CanvasRebuilt();
     }
 
     private void UpdateWidgetPreviews()
@@ -219,7 +226,14 @@ public partial class MainWindow : Window
     private void SceneCanvas_MouseMove(object sender, WpfMouseEventArgs e)
     {
         if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return; var point = e.GetPosition(SceneCanvas); var modifiers = TransformModifiers.None; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) modifiers |= TransformModifiers.Alt; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) modifiers |= TransformModifiers.Control;
-        _transformTool.Update(new Vector2((float)point.X, (float)point.Y), modifiers); RefreshCanvas(); RefreshInspector(); e.Handled = true;
+        ProcessTransformMove(new Vector2((float)point.X, (float)point.Y), modifiers); e.Handled = true;
+    }
+    private void ProcessTransformMove(Vector2 point, TransformModifiers modifiers)
+    {
+        if (!_profilingEnabled) { _transformTool.Update(point, modifiers); RefreshCanvas(); RefreshInspector(); return; }
+        var allocated = GC.GetAllocatedBytesForCurrentThread(); var total = Stopwatch.GetTimestamp(); var stage = total; _transformTool.Update(point, modifiers); var transform = Stopwatch.GetTimestamp() - stage;
+        stage = Stopwatch.GetTimestamp(); RefreshCanvas(); var canvas = Stopwatch.GetTimestamp() - stage; stage = Stopwatch.GetTimestamp(); RefreshInspector(); var inspector = Stopwatch.GetTimestamp() - stage;
+        _dragProfiler.Record(Stopwatch.GetTimestamp() - total, transform, canvas, inspector, GC.GetAllocatedBytesForCurrentThread() - allocated);
     }
     private void SceneCanvas_MouseUp(object sender, MouseButtonEventArgs e)
     {
@@ -354,6 +368,7 @@ public partial class MainWindow : Window
 
     private void Window_KeyDown(object sender, WpfKeyEventArgs e)
     {
+        if (e.Key == Key.F3) { _profilingEnabled = !_profilingEnabled; PerformanceOverlay.Visibility = _profilingEnabled ? Visibility.Visible : Visibility.Collapsed; if (_profilingEnabled) _dragProfiler.Reset(); e.Handled = true; return; }
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             if (e.Key == Key.Z) { Undo(); e.Handled = true; } else if (e.Key == Key.Y) { Redo(); e.Handled = true; }
@@ -376,7 +391,36 @@ public partial class MainWindow : Window
         if (!_dirty) return true; var result = MessageBox.Show("Save changes?", "Mawgli Wallpaper", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         return result switch { MessageBoxResult.Yes => SaveProject(), MessageBoxResult.No => true, _ => false };
     }
-    private void Window_Closing(object? sender, CancelEventArgs e) { if (!ConfirmDiscard()) e.Cancel = true; else { _widgetTimer.Stop(); _loaded?.Dispose(); } }
+    private void Window_Closing(object? sender, CancelEventArgs e) { if (!ConfirmDiscard()) e.Cancel = true; else { _widgetTimer.Stop(); CompositionTarget.Rendering -= CompositionTarget_Rendering; _loaded?.Dispose(); } }
+    private void CompositionTarget_Rendering(object? sender, EventArgs e) { if (_profilingEnabled) _dragProfiler.FrameRendered(); }
+    private void UpdatePerformanceOverlay()
+    {
+        if (!_profilingEnabled) return; var value = _dragProfiler.Snapshot();
+        PerformanceText.Text = $"EDITOR DRAG PROFILE (F3)\nMouseMove: {value.MouseMoveHz:F1} Hz ({value.MouseMoves})\nHandler: {value.AverageHandlerMs:F3} ms avg / {value.MaxHandlerMs:F3} max\nTransform: {value.AverageTransformMs:F4} ms\nCanvas + selection: {value.AverageCanvasMs:F3} ms\nInspector: {value.AverageInspectorMs:F3} ms\nAlloc: {value.AverageAllocatedBytes:N0} B/event\nGC: {value.Gen0Collections}/{value.Gen1Collections}/{value.Gen2Collections}\nCanvas rebuilds: {value.CanvasRebuilds}\nLayoutUpdated: {value.LayoutUpdates}\nWPF FPS/frame: {value.RenderFps:F1} / {value.AverageFrameIntervalMs:F2} ms\nDirectX Editor loop: none";
+    }
+
+    private async Task RunAutomatedDiagnosticsAsync(string outputPath)
+    {
+        _profilingEnabled = true; var results = new List<object>(); var tempImage = Path.Combine(Path.GetTempPath(), $"mawgli-profile-{Guid.NewGuid():N}.bmp");
+        using (var bitmap = new System.Drawing.Bitmap(64, 64)) bitmap.Save(tempImage);
+        try
+        {
+            foreach (var kind in new[] { "Image", "Text", "Clock", "Date" }) foreach (var count in new[] { 1, 3, 10 }) foreach (var mode in new[] { "Burst", "Paced" })
+            {
+                _project = _archive.CreateProject($"Profile {kind} {count}"); _sceneEditor = new(_project.Scene); _selectedId = null;
+                for (var index = 0; index < count; index++)
+                {
+                    GameObject item = kind switch { "Image" => _sceneEditor.AddImage(_archive.ImportAsset(_project, tempImage), $"Image {index}", new(256, 256)), "Text" => _sceneEditor.AddText(), "Clock" => _sceneEditor.AddClock(), _ => _sceneEditor.AddDate() };
+                    item.Transform.Position = new(20 + index * 35, 20 + index * 25); _selectedId = item.Id;
+                }
+                RefreshAll(); var selected = Selected!; _transformTool.Begin(selected, TransformOperation.Move, Vector2.Zero); _dragProfiler.Reset(); var samples = mode == "Burst" ? 120 : 40;
+                for (var sample = 0; sample < samples; sample++) { ProcessTransformMove(new(sample * 3, sample * 2), TransformModifiers.None); if (mode == "Paced") await Dispatcher.Yield(DispatcherPriority.Render); }
+                _transformTool.End(); results.Add(new { Kind = kind, ObjectCount = count, Mode = mode, Metrics = _dragProfiler.Snapshot() });
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!); File.WriteAllText(outputPath, JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        finally { if (File.Exists(tempImage)) File.Delete(tempImage); _dirty = false; Close(); }
+    }
     private void SetDirty(bool value) { _dirty = value; DirtyText.Text = value ? "Unsaved *" : "Saved"; UpdateTitle(); }
     private void UpdateTitle() => Title = $"Mawgli Wallpaper Editor — {_project.Name}{(_dirty ? " *" : string.Empty)}";
     private static string F(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
