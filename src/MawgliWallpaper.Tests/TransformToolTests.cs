@@ -49,6 +49,37 @@ public sealed class TransformToolTests
     }
 
     [Fact]
+    public void ProportionalResizeFollowsSmallMouseDeltasMonotonicallyWithoutAxisSwitching()
+    {
+        var item = Item(Vector2.Zero, new(800, 600)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.BottomRight, new(800, 600));
+        for (var delta = 0; delta <= 5; delta++) { tool.Update(new(800 + delta, 600 + (delta == 3 ? 40 : 0))); Assert.Equal(800 + delta, item.Transform.Size.X, 3); Assert.Equal((800 + delta) / (800f / 600), item.Transform.Size.Y, 3); }
+        tool.Update(new(805.25f, 600)); Assert.Equal(805.25f, item.Transform.Size.X, 3); tool.End();
+    }
+
+    [Fact]
+    public void ResizeStopsAtMinimumWithoutFlippingAndRecoversFromInitialState()
+    {
+        var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.BottomRight, new(100, 100)); float previous = 100;
+        foreach (var delta in new[] { 0f, -10, -20, -30, -40, -50, -60, -70, -80, -90, -99, -120, -200 })
+        {
+            tool.Update(new(100 + delta, 100)); Assert.True(item.Transform.Size.X <= previous); Assert.True(item.Transform.Size.X >= TransformTool.MinimumSize); Assert.True(item.Transform.Size.Y >= TransformTool.MinimumSize); previous = item.Transform.Size.X;
+        }
+        tool.Update(new(10, 100)); Assert.Equal(10, item.Transform.Size.X, 3); Assert.Equal(10, item.Transform.Size.Y, 3); tool.End();
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(45f)]
+    [InlineData(90f)]
+    [InlineData(135f)]
+    public void ProportionalResizeUsesObjectLocalCoordinatesAtEveryRequiredRotation(float rotation)
+    {
+        var item = Item(new(100, 100), new(800, 600)); item.Transform.Rotation = rotation; var fixedBefore = WorldCorner(item.Transform, -1, -1); var pointer = WorldCorner(item.Transform, 1, 1); var worldDelta = RotateVector(new(-200, -150), rotation); var tool = new TransformTool();
+        tool.Begin(item, TransformOperation.BottomRight, pointer); tool.Update(new(pointer.X + worldDelta.X, pointer.Y + worldDelta.Y)); tool.End();
+        Assert.Equal(600, item.Transform.Size.X, 2); Assert.Equal(450, item.Transform.Size.Y, 2); Assert.Equal(800f / 600, item.Transform.Size.X / item.Transform.Size.Y, 3); var fixedAfter = WorldCorner(item.Transform, -1, -1); Assert.Equal(fixedBefore.X, fixedAfter.X, 2); Assert.Equal(fixedBefore.Y, fixedAfter.Y, 2);
+    }
+
+    [Fact]
     public void AltResizeKeepsCenterAndControlAllowsFreeResize()
     {
         var item = Item(new(100, 100), new(800, 600)); var center = Center(item.Transform); var tool = new TransformTool();
@@ -118,6 +149,7 @@ public sealed class TransformToolTests
     private static GameObject Item(Vector2 position, Vector2 size) => new() { Transform = { Position = position, Size = size } };
     private static Vector2 Center(Transform transform) => new(transform.Position.X + transform.Size.X / 2, transform.Position.Y + transform.Size.Y / 2);
     private static Vector2 WorldCorner(Transform transform, float sx, float sy) { var center = Center(transform); var radians = transform.Rotation * MathF.PI / 180; var x = sx * transform.Size.X / 2; var y = sy * transform.Size.Y / 2; return new(center.X + x * MathF.Cos(radians) - y * MathF.Sin(radians), center.Y + x * MathF.Sin(radians) + y * MathF.Cos(radians)); }
+    private static Vector2 RotateVector(Vector2 value, float degrees) { var radians = degrees * MathF.PI / 180; return new(value.X * MathF.Cos(radians) - value.Y * MathF.Sin(radians), value.X * MathF.Sin(radians) + value.Y * MathF.Cos(radians)); }
     private static Vector2 PointAt(float degrees) { var radians = degrees * MathF.PI / 180; return new(50 + 50 * MathF.Cos(radians), 50 + 50 * MathF.Sin(radians)); }
     private static void AssertRotation(float input, float expected, bool snapped) { var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(input)); Assert.Equal(expected, item.Transform.Rotation, 2); Assert.Equal(snapped, tool.IsRotationSnapped); tool.End(); }
 }

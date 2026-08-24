@@ -5,6 +5,7 @@ public enum TransformOperation { Move, TopLeft, TopRight, BottomLeft, BottomRigh
 
 public sealed class TransformTool
 {
+    private enum AspectDriver { Horizontal, Vertical }
     public const float RotationSnapEnterThreshold = 5f;
     public const float RotationSnapReleaseThreshold = 8f;
     public const float MinimumSize = 1f;
@@ -13,6 +14,7 @@ public sealed class TransformTool
     private Vector2 _pointerStart;
     private Transform _start = new();
     private float? _snappedAngle;
+    private AspectDriver? _aspectDriver;
     public GameObject? SelectedObject => _selected;
     public bool IsActive => _selected is not null;
     public bool IsRotationSnapped => _snappedAngle.HasValue;
@@ -20,7 +22,7 @@ public sealed class TransformTool
 
     public void Begin(GameObject selected, TransformOperation operation, Vector2 scenePointer)
     {
-        _selected = selected; _operation = operation; _pointerStart = scenePointer; _start = Copy(selected.Transform); _snappedAngle = null;
+        _selected = selected; _operation = operation; _pointerStart = scenePointer; _start = Copy(selected.Transform); _snappedAngle = null; _aspectDriver = null;
     }
 
     public void Update(Vector2 scenePointer, TransformModifiers modifiers = TransformModifiers.None)
@@ -32,7 +34,7 @@ public sealed class TransformTool
         UpdateResize(Rotate(delta, -_start.Rotation), modifiers);
     }
 
-    public void End() { _selected = null; _snappedAngle = null; }
+    public void End() { _selected = null; _snappedAngle = null; _aspectDriver = null; }
 
     private void UpdateRotation(Vector2 pointer)
     {
@@ -57,7 +59,10 @@ public sealed class TransformTool
         if (free) { width = Math.Max(MinimumSize, candidateWidth); height = Math.Max(MinimumSize, candidateHeight); }
         else
         {
-            var scaleX = candidateWidth / Math.Max(MinimumSize, _start.Size.X); var scaleY = candidateHeight / Math.Max(MinimumSize, _start.Size.Y); var scale = MathF.Abs(scaleX - 1) >= MathF.Abs(scaleY - 1) ? scaleX : scaleY; var minimumScale = Math.Max(MinimumSize / Math.Max(MinimumSize, _start.Size.X), MinimumSize / Math.Max(MinimumSize, _start.Size.Y)); scale = Math.Max(minimumScale, scale);
+            var horizontalChange = MathF.Abs(localDelta.X) / Math.Max(MinimumSize, _start.Size.X); var verticalChange = MathF.Abs(localDelta.Y) / Math.Max(MinimumSize, _start.Size.Y);
+            if (_aspectDriver is null && Math.Max(horizontalChange, verticalChange) > 0.0001f) _aspectDriver = horizontalChange >= verticalChange ? AspectDriver.Horizontal : AspectDriver.Vertical;
+            var scale = _aspectDriver == AspectDriver.Vertical ? candidateHeight / Math.Max(MinimumSize, _start.Size.Y) : candidateWidth / Math.Max(MinimumSize, _start.Size.X);
+            var minimumScale = Math.Max(MinimumSize / Math.Max(MinimumSize, _start.Size.X), MinimumSize / Math.Max(MinimumSize, _start.Size.Y)); scale = Math.Max(minimumScale, scale);
             width = Math.Max(MinimumSize, _start.Size.X * scale); height = Math.Max(MinimumSize, _start.Size.Y * scale);
         }
         var center = Center(_start);
