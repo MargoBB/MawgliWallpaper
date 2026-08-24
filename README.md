@@ -6,6 +6,8 @@ Stage 3A treats an image as a scene object that references an imported asset. In
 
 Stage 3B extends the same component-based scene with `Add Object → Text`, `Clock`, and `Date`. Widgets share Transform, z-order, selection, duplication, undo/redo, serialization, Editor preview, and DirectX Runtime rendering with images. Clock and Date derive their values from local system time at render time; Date supports culture names such as `ru-RU`, `uk-UA`, and `en-US`. The project format remains version 2 and Stage 1/3A projects remain compatible.
 
+Text, Clock, and Date share one `TextStyle` model for font, size, color, alignment, bold, italic, and underline. Styles can be combined and render consistently in Editor and Runtime. Legacy Stage 3B projects with flat text-style fields are migrated during deserialization with Bold/Italic/Underline disabled. The Scene hierarchy supports drag-and-drop reordering with an insertion indicator; it changes only the scene/render Z-order and is recorded as one undoable action—no parenting is created.
+
 Stage 2 adds an explicitly invoked, reversible WorkerW wallpaper mode. It never changes display, DPI, taskbar, Explorer, personalization, registry, startup, or other Windows settings. Both startup flags default to `false`; no startup mechanism is implemented in this stage.
 
 ## Build and test

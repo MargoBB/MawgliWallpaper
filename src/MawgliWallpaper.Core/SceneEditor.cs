@@ -22,9 +22,9 @@ public sealed class SceneEditor
         return created!;
     }
 
-    public GameObject AddText() => AddWidget("Text", new TextComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(420, 100));
-    public GameObject AddClock() => AddWidget("Clock", new ClockComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(300, 90));
-    public GameObject AddDate() => AddWidget("Date", new DateComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(420, 80));
+    public GameObject AddText() => AddWidget("Text", WithBlack(new TextComponent()), new Vector2(420, 100));
+    public GameObject AddClock() => AddWidget("Clock", WithBlack(new ClockComponent()), new Vector2(300, 90));
+    public GameObject AddDate() => AddWidget("Date", WithBlack(new DateComponent()), new Vector2(420, 80));
 
     public bool UpdateComponent<T>(Guid id, Action<T> update) where T : Component
     {
@@ -50,6 +50,13 @@ public sealed class SceneEditor
 
     public bool MoveUp(Guid id) => Move(id, 1);
     public bool MoveDown(Guid id) => Move(id, -1);
+    public bool Reorder(Guid id, int insertionIndex) => ChangeIf(() =>
+    {
+        var oldIndex = IndexOf(id); if (oldIndex < 0) return false;
+        insertionIndex = Math.Clamp(insertionIndex, 0, Scene.Objects.Count); var item = Scene.Objects[oldIndex]; Scene.Objects.RemoveAt(oldIndex);
+        if (insertionIndex > oldIndex) insertionIndex--; if (insertionIndex == oldIndex) { Scene.Objects.Insert(oldIndex, item); return false; }
+        Scene.Objects.Insert(insertionIndex, item); return true;
+    });
 
     public GameObject? Duplicate(Guid id)
     {
@@ -89,6 +96,7 @@ public sealed class SceneEditor
         Change(() => { created = new GameObject { Name = UniqueName(name), Transform = { Size = size } }; created.Components.Add(component); Scene.Objects.Add(created); });
         return created!;
     }
+    private static T WithBlack<T>(T component) where T : TextualComponent { component.Style.Color = new RgbaColor(0, 0, 0); return component; }
     private void Change(Action action) { var before = CloneScene(Scene); action(); _undo.Push(before); _redo.Clear(); }
     private bool ChangeIf(Func<bool> action) { var before = CloneScene(Scene); if (!action()) return false; _undo.Push(before); _redo.Clear(); return true; }
     private int IndexOf(Guid id) => Scene.Objects.FindIndex(x => x.Id == id);
@@ -109,9 +117,9 @@ public sealed class SceneEditor
         foreach (var component in source.Components) clone.Components.Add(component switch
         {
             ImageComponent image => new ImageComponent { Enabled = image.Enabled, AssetPath = image.AssetPath },
-            TextComponent text => new TextComponent { Enabled = text.Enabled, Content = text.Content, FontFamily = text.FontFamily, FontSize = text.FontSize, Color = text.Color, Alignment = text.Alignment },
-            ClockComponent clock => new ClockComponent { Enabled = clock.Enabled, Format = clock.Format, FontFamily = clock.FontFamily, FontSize = clock.FontSize, Color = clock.Color, Alignment = clock.Alignment },
-            DateComponent date => new DateComponent { Enabled = date.Enabled, Format = date.Format, Culture = date.Culture, FontFamily = date.FontFamily, FontSize = date.FontSize, Color = date.Color, Alignment = date.Alignment },
+            TextComponent text => new TextComponent { Enabled = text.Enabled, Content = text.Content, Style = CloneStyle(text.Style) },
+            ClockComponent clock => new ClockComponent { Enabled = clock.Enabled, Format = clock.Format, Style = CloneStyle(clock.Style) },
+            DateComponent date => new DateComponent { Enabled = date.Enabled, Format = date.Format, Culture = date.Culture, Style = CloneStyle(date.Style) },
             _ => throw new NotSupportedException($"Unsupported component: {component.GetType().Name}")
         });
         return clone;
@@ -122,4 +130,5 @@ public sealed class SceneEditor
         target.Rotation = source.Rotation; target.Opacity = Math.Clamp(source.Opacity, 0, 1);
     }
     private static bool SameTransform(Transform a, Transform b) => a.Position == b.Position && a.Size == b.Size && a.Scale == b.Scale && a.Rotation == b.Rotation && a.Opacity == b.Opacity;
+    private static TextStyle CloneStyle(TextStyle style) => new() { FontFamily = style.FontFamily, FontSize = style.FontSize, Color = style.Color, Alignment = style.Alignment, Bold = style.Bold, Italic = style.Italic, Underline = style.Underline };
 }

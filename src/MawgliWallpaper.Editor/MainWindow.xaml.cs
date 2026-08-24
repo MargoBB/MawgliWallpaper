@@ -21,6 +21,10 @@ using TextBox = System.Windows.Controls.TextBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfComboBoxItem = System.Windows.Controls.ComboBoxItem;
 using WpfFontFamily = System.Windows.Media.FontFamily;
+using WpfListBoxItem = System.Windows.Controls.ListBoxItem;
+using WpfCheckBox = System.Windows.Controls.CheckBox;
+using WpfDragEventArgs = System.Windows.DragEventArgs;
+using WpfDragDropEffects = System.Windows.DragDropEffects;
 using Ellipse = System.Windows.Shapes.Ellipse;
 using Line = System.Windows.Shapes.Line;
 using Transform = MawgliWallpaper.Core.Transform;
@@ -44,6 +48,10 @@ public partial class MainWindow : Window
     private readonly TransformTool _transformTool = new();
     private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<Guid, TextBlock> _widgetPreviews = [];
+    private WpfPoint _hierarchyDragStart;
+    private Guid? _hierarchyDragId;
+    private WpfListBoxItem? _dropIndicator;
+    private int _dropInsertionIndex;
 
     public MainWindow()
     {
@@ -116,6 +124,37 @@ public partial class MainWindow : Window
     {
         if (HierarchyList.SelectedItem is not GameObject item || _selectedId == item.Id) return; _selectedId = item.Id; RefreshCanvas(); RefreshInspector(); StatusText.Text = $"Selected: {item.Name}";
     }
+
+    private void Hierarchy_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _hierarchyDragStart = e.GetPosition(HierarchyList); _hierarchyDragId = FindListItem(e.OriginalSource as DependencyObject)?.DataContext is GameObject item ? item.Id : null;
+    }
+    private void Hierarchy_MouseMove(object sender, WpfMouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _hierarchyDragId is not Guid id) return; var point = e.GetPosition(HierarchyList);
+        if (Math.Abs(point.X - _hierarchyDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _hierarchyDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        System.Windows.DragDrop.DoDragDrop(HierarchyList, id, WpfDragDropEffects.Move); _hierarchyDragId = null; ClearDropIndicator();
+    }
+    private void Hierarchy_DragOver(object sender, WpfDragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(typeof(Guid))) { e.Effects = WpfDragDropEffects.None; return; }
+        var container = FindListItem(e.OriginalSource as DependencyObject); ClearDropIndicator();
+        if (container is null) _dropInsertionIndex = _project.Scene.Objects.Count;
+        else
+        {
+            var index = HierarchyList.ItemContainerGenerator.IndexFromContainer(container); var below = e.GetPosition(container).Y > container.ActualHeight / 2; _dropInsertionIndex = index + (below ? 1 : 0);
+            container.BorderBrush = Brushes.Gold; container.BorderThickness = below ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 0); _dropIndicator = container;
+        }
+        e.Effects = WpfDragDropEffects.Move; e.Handled = true;
+    }
+    private void Hierarchy_DragLeave(object sender, WpfDragEventArgs e) { if (!HierarchyList.IsMouseOver) ClearDropIndicator(); }
+    private void Hierarchy_Drop(object sender, WpfDragEventArgs e)
+    {
+        ClearDropIndicator(); if (e.Data.GetData(typeof(Guid)) is not Guid id || !_sceneEditor.Reorder(id, _dropInsertionIndex)) return;
+        _selectedId = id; SetDirty(true); RefreshAll("Z-order changed"); e.Handled = true;
+    }
+    private void ClearDropIndicator() { if (_dropIndicator is not null) { _dropIndicator.BorderBrush = null; _dropIndicator.BorderThickness = new Thickness(0); _dropIndicator = null; } }
+    private static WpfListBoxItem? FindListItem(DependencyObject? source) { while (source is not null && source is not WpfListBoxItem) source = VisualTreeHelper.GetParent(source); return source as WpfListBoxItem; }
 
     private void RefreshAll(string? status = null)
     {
@@ -229,7 +268,7 @@ public partial class MainWindow : Window
             if (text is not null) TextContentBox.Text = text.Content;
             if (clock is not null) ClockFormatBox.Text = clock.Format;
             if (date is not null) { DateFormatBox.Text = date.Format; DateCultureBox.Text = date.Culture; }
-            var style = WidgetStyle(item); if (style is not null) { FontFamilyBox.Text = style.Value.Font; FontSizeBox.Text = F(style.Value.Size); TextColorBox.Text = ColorText(style.Value.Color); TextAlignmentBox.Text = style.Value.Alignment.ToString(); }
+            var style = WidgetStyle(item); if (style is not null) { FontFamilyBox.Text = style.FontFamily; FontSizeBox.Text = F(style.FontSize); TextColorBox.Text = ColorText(style.Color); TextAlignmentBox.Text = style.Alignment.ToString(); BoldBox.IsChecked = style.Bold; ItalicBox.IsChecked = style.Italic; UnderlineBox.IsChecked = style.Underline; }
         }
         _updatingInspector = false;
     }
@@ -266,23 +305,29 @@ public partial class MainWindow : Window
         };
         WidgetChanged(changed, "Widget updated");
     }
+    private void TextStyleCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updatingInspector || Selected is not { } item) return;
+        WidgetChanged(UpdateWidgetStyle(item.Id, bold: BoldBox.IsChecked == true, italic: ItalicBox.IsChecked == true, underline: UnderlineBox.IsChecked == true), "Text style updated");
+    }
 
     private static string ComboValue(WpfComboBox box) => box.SelectedItem is WpfComboBoxItem item ? item.Content?.ToString() ?? string.Empty : box.Text;
 
     private void WidgetChanged(bool changed, string status) { if (!changed) return; SetDirty(true); RefreshAll(status); }
-    private bool UpdateWidgetStyle(Guid id, string? font = null, float? size = null, RgbaColor? color = null, MawgliWallpaper.Core.TextAlignment? alignment = null)
+    private bool UpdateWidgetStyle(Guid id, string? font = null, float? size = null, RgbaColor? color = null, MawgliWallpaper.Core.TextAlignment? alignment = null, bool? bold = null, bool? italic = null, bool? underline = null)
     {
-        if (Selected?.GetComponent<TextComponent>() is not null) return _sceneEditor.UpdateComponent<TextComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
-        if (Selected?.GetComponent<ClockComponent>() is not null) return _sceneEditor.UpdateComponent<ClockComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
-        if (Selected?.GetComponent<DateComponent>() is not null) return _sceneEditor.UpdateComponent<DateComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
+        void Apply(TextStyle style) { if (font is not null) style.FontFamily = font; if (size is not null) style.FontSize = size.Value; if (color is not null) style.Color = color.Value; if (alignment is not null) style.Alignment = alignment.Value; if (bold is not null) style.Bold = bold.Value; if (italic is not null) style.Italic = italic.Value; if (underline is not null) style.Underline = underline.Value; }
+        if (Selected?.GetComponent<TextComponent>() is not null) return _sceneEditor.UpdateComponent<TextComponent>(id, x => Apply(x.Style));
+        if (Selected?.GetComponent<ClockComponent>() is not null) return _sceneEditor.UpdateComponent<ClockComponent>(id, x => Apply(x.Style));
+        if (Selected?.GetComponent<DateComponent>() is not null) return _sceneEditor.UpdateComponent<DateComponent>(id, x => Apply(x.Style));
         return false;
     }
 
-    private static (string Font, float Size, RgbaColor Color, MawgliWallpaper.Core.TextAlignment Alignment)? WidgetStyle(GameObject item)
+    private static TextStyle? WidgetStyle(GameObject item)
     {
-        if (item.GetComponent<TextComponent>() is { } text) return (text.FontFamily, text.FontSize, text.Color, text.Alignment);
-        if (item.GetComponent<ClockComponent>() is { } clock) return (clock.FontFamily, clock.FontSize, clock.Color, clock.Alignment);
-        if (item.GetComponent<DateComponent>() is { } date) return (date.FontFamily, date.FontSize, date.Color, date.Alignment);
+        if (item.GetComponent<TextComponent>() is { } text) return text.Style;
+        if (item.GetComponent<ClockComponent>() is { } clock) return clock.Style;
+        if (item.GetComponent<DateComponent>() is { } date) return date.Style;
         return null;
     }
 
@@ -293,8 +338,8 @@ public partial class MainWindow : Window
         else if (item.GetComponent<ClockComponent>() is { Enabled: true } clock) value = WidgetFormatter.Clock(clock, DateTime.Now);
         else if (item.GetComponent<DateComponent>() is { Enabled: true } date) value = WidgetFormatter.Date(date, DateTime.Now);
         if (value is null || style is null) { preview = null!; return false; }
-        var color = style.Value.Color;
-        preview = new TextBlock { Text = value, FontFamily = new WpfFontFamily(string.IsNullOrWhiteSpace(style.Value.Font) ? "Segoe UI" : style.Value.Font), FontSize = Math.Max(1, style.Value.Size), Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B)), TextAlignment = style.Value.Alignment switch { MawgliWallpaper.Core.TextAlignment.Left => System.Windows.TextAlignment.Left, MawgliWallpaper.Core.TextAlignment.Right => System.Windows.TextAlignment.Right, _ => System.Windows.TextAlignment.Center }, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        var color = style.Color;
+        preview = new TextBlock { Text = value, FontFamily = new WpfFontFamily(string.IsNullOrWhiteSpace(style.FontFamily) ? "Segoe UI" : style.FontFamily), FontSize = Math.Max(1, style.FontSize), FontWeight = style.Bold ? FontWeights.Bold : FontWeights.Normal, FontStyle = style.Italic ? FontStyles.Italic : FontStyles.Normal, TextDecorations = style.Underline ? System.Windows.TextDecorations.Underline : null, Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B)), TextAlignment = style.Alignment switch { MawgliWallpaper.Core.TextAlignment.Left => System.Windows.TextAlignment.Left, MawgliWallpaper.Core.TextAlignment.Right => System.Windows.TextAlignment.Right, _ => System.Windows.TextAlignment.Center }, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         return true;
     }
     private static string ColorText(RgbaColor color) => color.A == 255 ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";

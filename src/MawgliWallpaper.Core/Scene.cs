@@ -43,32 +43,50 @@ public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
     public static RgbaColor White => new(255, 255, 255);
 }
 
-public sealed class TextComponent : Component
+public sealed class TextStyle
 {
-    public string Content { get; set; } = "Hello World";
     public string FontFamily { get; set; } = "Segoe UI";
     public float FontSize { get; set; } = 32;
     public RgbaColor Color { get; set; } = RgbaColor.White;
     public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+    public bool Bold { get; set; }
+    public bool Italic { get; set; }
+    public bool Underline { get; set; }
 }
 
-public sealed class ClockComponent : Component
+public abstract class TextualComponent : Component
 {
-    public string Format { get; set; } = "HH:mm";
-    public string FontFamily { get; set; } = "Segoe UI";
-    public float FontSize { get; set; } = 48;
-    public RgbaColor Color { get; set; } = RgbaColor.White;
-    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+    public TextStyle Style { get; set; } = new();
+    [JsonIgnore] public string FontFamily { get => Style.FontFamily; set => Style.FontFamily = value; }
+    [JsonIgnore] public float FontSize { get => Style.FontSize; set => Style.FontSize = value; }
+    [JsonIgnore] public RgbaColor Color { get => Style.Color; set => Style.Color = value; }
+    [JsonIgnore] public TextAlignment Alignment { get => Style.Alignment; set => Style.Alignment = value; }
+
+    [JsonPropertyName("fontFamily"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyFontFamily { get => null; set { if (value is not null) Style.FontFamily = value; } }
+    [JsonPropertyName("fontSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public float? LegacyFontSize { get => null; set { if (value is not null) Style.FontSize = value.Value; } }
+    [JsonPropertyName("color"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RgbaColor? LegacyColor { get => null; set { if (value is not null) Style.Color = value.Value; } }
+    [JsonPropertyName("alignment"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TextAlignment? LegacyAlignment { get => null; set { if (value is not null) Style.Alignment = value.Value; } }
 }
 
-public sealed class DateComponent : Component
+public sealed class TextComponent : TextualComponent
+{
+    public string Content { get; set; } = "Hello World";
+}
+
+public sealed class ClockComponent : TextualComponent
+{
+    public ClockComponent() => Style.FontSize = 48;
+    public string Format { get; set; } = "HH:mm";
+}
+
+public sealed class DateComponent : TextualComponent
 {
     public string Format { get; set; } = "d MMMM yyyy";
     public string Culture { get; set; } = string.Empty;
-    public string FontFamily { get; set; } = "Segoe UI";
-    public float FontSize { get; set; } = 32;
-    public RgbaColor Color { get; set; } = RgbaColor.White;
-    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
 }
 
 public sealed class Transform

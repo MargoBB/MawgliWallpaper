@@ -87,9 +87,9 @@ public sealed class DirectX11Renderer : IRenderer
                     drawCalls++;
                 }
             }
-            else if (TryGetWidget(item, now, out var text, out var font, out var fontSize, out var color, out var alignment))
+            else if (TryGetWidget(item, now, out var text, out var style))
             {
-                DrawText(context, text, font, fontSize * Math.Max(0.01f, Math.Abs(t.Scale.Y)), color, alignment, t, width, height);
+                DrawText(context, text, style, t, width, height);
                 drawCalls++;
             }
         }
@@ -99,27 +99,33 @@ public sealed class DirectX11Renderer : IRenderer
         return new RenderStatistics(_images.Count, drawCalls);
     }
 
-    private void DrawText(ID2D1DeviceContext context, string text, string font, float fontSize, RgbaColor color, MawgliWallpaper.Core.TextAlignment alignment, Transform transform, float width, float height)
+    private void DrawText(ID2D1DeviceContext context, string text, TextStyle style, Transform transform, float width, float height)
     {
+        var fontSize = style.FontSize * Math.Max(0.01f, Math.Abs(transform.Scale.Y));
         IDWriteTextFormat format;
-        try { format = _writeFactory!.CreateTextFormat(font, null, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, Math.Max(1, fontSize), ""); }
-        catch { format = _writeFactory!.CreateTextFormat("Segoe UI", null, FontWeight.Normal, Vortice.DirectWrite.FontStyle.Normal, FontStretch.Normal, Math.Max(1, fontSize), ""); }
+        var weight = style.Bold ? FontWeight.Bold : FontWeight.Normal; var fontStyle = style.Italic ? Vortice.DirectWrite.FontStyle.Italic : Vortice.DirectWrite.FontStyle.Normal;
+        try { format = _writeFactory!.CreateTextFormat(style.FontFamily, null, weight, fontStyle, FontStretch.Normal, Math.Max(1, fontSize), ""); }
+        catch { format = _writeFactory!.CreateTextFormat("Segoe UI", null, weight, fontStyle, FontStretch.Normal, Math.Max(1, fontSize), ""); }
         using (format)
-        using (var brush = context.CreateSolidColorBrush(new Color4(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f * Math.Clamp(transform.Opacity, 0, 1))))
+        using (var brush = context.CreateSolidColorBrush(new Color4(style.Color.R / 255f, style.Color.G / 255f, style.Color.B / 255f, style.Color.A / 255f * Math.Clamp(transform.Opacity, 0, 1))))
         {
-            format.TextAlignment = TextAlignmentMapping.ToDirectWrite(alignment);
+            format.TextAlignment = TextAlignmentMapping.ToDirectWrite(style.Alignment);
             format.ParagraphAlignment = ParagraphAlignment.Center;
             format.WordWrapping = WordWrapping.Wrap;
-            context.DrawText(text, format, new Rect(transform.Position.X, transform.Position.Y, width, height), brush);
+            if (style.Underline && text.Length > 0)
+            {
+                using var layout = _writeFactory.CreateTextLayout(text, format, width, height); layout.SetUnderline(true, new TextRange(0, (uint)text.Length)); context.DrawTextLayout(new System.Numerics.Vector2(transform.Position.X, transform.Position.Y), layout, brush);
+            }
+            else context.DrawText(text, format, new Rect(transform.Position.X, transform.Position.Y, width, height), brush);
         }
     }
 
-    private static bool TryGetWidget(GameObject item, DateTime now, out string text, out string font, out float size, out RgbaColor color, out MawgliWallpaper.Core.TextAlignment alignment)
+    private static bool TryGetWidget(GameObject item, DateTime now, out string text, out TextStyle style)
     {
-        if (item.GetComponent<TextComponent>() is { Enabled: true } value) { text = value.Content; font = value.FontFamily; size = value.FontSize; color = value.Color; alignment = value.Alignment; return true; }
-        if (item.GetComponent<ClockComponent>() is { Enabled: true } clock) { text = WidgetFormatter.Clock(clock, now); font = clock.FontFamily; size = clock.FontSize; color = clock.Color; alignment = clock.Alignment; return true; }
-        if (item.GetComponent<DateComponent>() is { Enabled: true } date) { text = WidgetFormatter.Date(date, now); font = date.FontFamily; size = date.FontSize; color = date.Color; alignment = date.Alignment; return true; }
-        text = font = string.Empty; size = 0; color = RgbaColor.White; alignment = MawgliWallpaper.Core.TextAlignment.Center; return false;
+        if (item.GetComponent<TextComponent>() is { Enabled: true } value) { text = value.Content; style = value.Style; return true; }
+        if (item.GetComponent<ClockComponent>() is { Enabled: true } clock) { text = WidgetFormatter.Clock(clock, now); style = clock.Style; return true; }
+        if (item.GetComponent<DateComponent>() is { Enabled: true } date) { text = WidgetFormatter.Date(date, now); style = date.Style; return true; }
+        text = string.Empty; style = new TextStyle(); return false;
     }
 
     private ID2D1Bitmap GetBitmap(string path)

@@ -21,7 +21,7 @@
         <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Ready"/><Separator/><TextBlock x:Name="DirtyText"/></StatusBar>
         <Grid Margin="10"><Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
             <GroupBox Header="SCENE" Foreground="White" Margin="0,0,10,0">
-                <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged"/>
+                <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged" AllowDrop="True" PreviewMouseLeftButtonDown="Hierarchy_MouseDown" PreviewMouseMove="Hierarchy_MouseMove" DragOver="Hierarchy_DragOver" DragLeave="Hierarchy_DragLeave" Drop="Hierarchy_Drop"/>
             </GroupBox>
             <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
                 <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp"/></Viewbox>
@@ -41,6 +41,7 @@
                             <TextBlock Text="Font"/><TextBox x:Name="FontFamilyBox" Tag="FontFamily" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
                             <TextBlock Text="Font Size"/><TextBox x:Name="FontSizeBox" Tag="FontSize" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
                             <TextBlock Text="Color (#RRGGBB or #AARRGGBB)"/><TextBox x:Name="TextColorBox" Tag="TextColor" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
+                            <TextBlock Text="Style"/><WrapPanel Margin="0,3,0,8"><CheckBox x:Name="BoldBox" Content="Bold" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed" Margin="0,0,10,0"/><CheckBox x:Name="ItalicBox" Content="Italic" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed" Margin="0,0,10,0"/><CheckBox x:Name="UnderlineBox" Content="Underline" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed"/></WrapPanel>
                             <TextBlock Text="Alignment"/><ComboBox x:Name="TextAlignmentBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,14"><ComboBoxItem Content="Left"/><ComboBoxItem Content="Center"/><ComboBoxItem Content="Right"/></ComboBox>
                         </StackPanel>
                         <TextBlock Text="TRANSFORM" FontWeight="Bold" Margin="0,0,0,8"/>
