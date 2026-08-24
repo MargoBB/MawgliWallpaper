@@ -22,9 +22,9 @@ public sealed class SceneEditor
         return created!;
     }
 
-    public GameObject AddText() => AddWidget("Text", new TextComponent(), new Vector2(420, 100));
-    public GameObject AddClock() => AddWidget("Clock", new ClockComponent(), new Vector2(300, 90));
-    public GameObject AddDate() => AddWidget("Date", new DateComponent(), new Vector2(420, 80));
+    public GameObject AddText() => AddWidget("Text", new TextComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(420, 100));
+    public GameObject AddClock() => AddWidget("Clock", new ClockComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(300, 90));
+    public GameObject AddDate() => AddWidget("Date", new DateComponent { Color = new RgbaColor(0, 0, 0) }, new Vector2(420, 80));
 
     public bool UpdateComponent<T>(Guid id, Action<T> update) where T : Component
     {
@@ -64,9 +64,9 @@ public sealed class SceneEditor
     }
 
     public Scene Capture() => CloneScene(Scene);
-    public void CommitExternalChange(Scene before)
+    public bool CommitExternalChange(Scene before)
     {
-        if (Equivalent(before, Scene)) return; _undo.Push(CloneScene(before)); _redo.Clear();
+        if (Equivalent(before, Scene)) return false; _undo.Push(CloneScene(before)); _redo.Clear(); return true;
     }
 
     public bool Undo()

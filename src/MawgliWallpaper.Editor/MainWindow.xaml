@@ -24,7 +24,7 @@
                 <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged"/>
             </GroupBox>
             <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
-                <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#111522"/></Viewbox>
+                <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp"/></Viewbox>
             </Border>
             <GroupBox Grid.Column="2" Header="INSPECTOR" Foreground="White" Margin="10,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="10">

@@ -21,6 +21,8 @@ using TextBox = System.Windows.Controls.TextBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
 using WpfComboBoxItem = System.Windows.Controls.ComboBoxItem;
 using WpfFontFamily = System.Windows.Media.FontFamily;
+using Ellipse = System.Windows.Shapes.Ellipse;
+using Line = System.Windows.Shapes.Line;
 using Transform = MawgliWallpaper.Core.Transform;
 using MessageBox = System.Windows.MessageBox;
 
@@ -38,10 +40,8 @@ public partial class MainWindow : Window
     private bool _dirty;
     private bool _updatingInspector;
     private bool _dragging;
-    private WpfPoint _dragStart;
-    private Vector2 _dragObjectStart;
     private Scene? _dragBefore;
-    private FrameworkElement? _dragElement;
+    private readonly TransformTool _transformTool = new();
     private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<Guid, TextBlock> _widgetPreviews = [];
 
@@ -147,9 +147,10 @@ public partial class MainWindow : Window
                 RenderTransformOrigin = new WpfPoint(.5, .5), Tag = item.Id, Cursor = Cursors.SizeAll
             };
             var transforms = new TransformGroup(); transforms.Children.Add(new ScaleTransform(t.Scale.X, t.Scale.Y)); transforms.Children.Add(new RotateTransform(t.Rotation)); border.RenderTransform = transforms;
-            Canvas.SetLeft(border, t.Position.X); Canvas.SetTop(border, t.Position.Y); border.MouseLeftButtonDown += CanvasObject_MouseDown; border.MouseMove += CanvasObject_MouseMove; border.MouseLeftButtonUp += CanvasObject_MouseUp;
+            Canvas.SetLeft(border, t.Position.X); Canvas.SetTop(border, t.Position.Y); border.MouseLeftButtonDown += CanvasObject_MouseDown;
             SceneCanvas.Children.Add(border);
         }
+        if (Selected is { Enabled: true } selected) AddTransformHandles(selected);
     }
 
     private void UpdateWidgetPreviews()
@@ -165,21 +166,54 @@ public partial class MainWindow : Window
 
     private void CanvasObject_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: Guid id } element) return; _selectedId = id; _dragging = true; _dragElement = element; _dragStart = e.GetPosition(SceneCanvas); _dragObjectStart = Selected!.Transform.Position; _dragBefore = _sceneEditor.Capture();
-        element.CaptureMouse();
-        foreach (var child in SceneCanvas.Children.OfType<Border>()) { var selected = child.Tag is Guid childId && childId == id; child.BorderBrush = selected ? Brushes.Gold : Brushes.Transparent; child.BorderThickness = selected ? new Thickness(3) : new Thickness(0); }
-        HierarchyList.SelectedItem = Selected; RefreshInspector(); StatusText.Text = $"Selected: {Selected.Name}"; e.Handled = true;
+        if (sender is not FrameworkElement { Tag: Guid id } || _project.Scene.Objects.FirstOrDefault(x => x.Id == id) is not { } item) return;
+        _selectedId = id; BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); HierarchyList.SelectedItem = item; RefreshCanvas(); RefreshInspector(); StatusText.Text = $"Selected: {item.Name}"; e.Handled = true;
     }
-    private void CanvasObject_MouseMove(object sender, WpfMouseEventArgs e)
+    private void TransformHandle_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (!_dragging || e.LeftButton != MouseButtonState.Pressed || Selected is not { } item) return; var point = e.GetPosition(SceneCanvas);
-        item.Transform.Position = new Vector2(_dragObjectStart.X + (float)(point.X - _dragStart.X), _dragObjectStart.Y + (float)(point.Y - _dragStart.Y));
-        if (_dragElement is not null) { Canvas.SetLeft(_dragElement, item.Transform.Position.X); Canvas.SetTop(_dragElement, item.Transform.Position.Y); } RefreshInspector();
+        if (sender is not FrameworkElement { Tag: TransformOperation operation } || Selected is not { } item) return; BeginTransform(item, operation, e.GetPosition(SceneCanvas)); e.Handled = true;
     }
-    private void CanvasObject_MouseUp(object sender, MouseButtonEventArgs e)
+    private void BeginTransform(GameObject item, TransformOperation operation, WpfPoint point)
     {
-        if (!_dragging) return; _dragging = false; _dragElement?.ReleaseMouseCapture(); _dragElement = null; if (_dragBefore is not null) _sceneEditor.CommitExternalChange(_dragBefore); _dragBefore = null;
-        SetDirty(true); RefreshAll("Object moved"); e.Handled = true;
+        _dragging = true; _dragBefore = _sceneEditor.Capture(); _transformTool.Begin(item, operation, new Vector2((float)point.X, (float)point.Y)); SceneCanvas.CaptureMouse();
+    }
+    private void SceneCanvas_MouseMove(object sender, WpfMouseEventArgs e)
+    {
+        if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return; var point = e.GetPosition(SceneCanvas); _transformTool.Update(new Vector2((float)point.X, (float)point.Y)); RefreshCanvas(); RefreshInspector(); e.Handled = true;
+    }
+    private void SceneCanvas_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_dragging) return; _dragging = false; SceneCanvas.ReleaseMouseCapture(); _transformTool.End(); var changed = _dragBefore is not null && _sceneEditor.CommitExternalChange(_dragBefore); _dragBefore = null;
+        if (changed) SetDirty(true); RefreshAll(changed ? "Transform updated" : "Object selected"); e.Handled = true;
+    }
+    private void SceneCanvas_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource != SceneCanvas || _dragging) return; _selectedId = null; HierarchyList.SelectedItem = null; RefreshCanvas(); RefreshInspector(); StatusText.Text = "Selection cleared";
+    }
+
+    private void AddTransformHandles(GameObject item)
+    {
+        var t = item.Transform; var center = new Vector2(t.Position.X + t.Size.X / 2, t.Position.Y + t.Size.Y / 2);
+        var points = new Dictionary<TransformOperation, Vector2>
+        {
+            [TransformOperation.TopLeft] = Rotate(new(t.Position.X, t.Position.Y), center, t.Rotation),
+            [TransformOperation.TopRight] = Rotate(new(t.Position.X + t.Size.X, t.Position.Y), center, t.Rotation),
+            [TransformOperation.BottomLeft] = Rotate(new(t.Position.X, t.Position.Y + t.Size.Y), center, t.Rotation),
+            [TransformOperation.BottomRight] = Rotate(new(t.Position.X + t.Size.X, t.Position.Y + t.Size.Y), center, t.Rotation),
+            [TransformOperation.Rotate] = Rotate(new(center.X, t.Position.Y - 35), center, t.Rotation)
+        };
+        var top = Rotate(new(center.X, t.Position.Y), center, t.Rotation); var rotation = points[TransformOperation.Rotate];
+        SceneCanvas.Children.Add(new Line { X1 = top.X, Y1 = top.Y, X2 = rotation.X, Y2 = rotation.Y, Stroke = Brushes.Gold, StrokeThickness = 2, IsHitTestVisible = false });
+        foreach (var (operation, point) in points)
+        {
+            var handle = new Ellipse { Width = 14, Height = 14, Fill = operation == TransformOperation.Rotate ? Brushes.Orange : Brushes.White, Stroke = Brushes.Gold, StrokeThickness = 2, Tag = operation, Cursor = operation == TransformOperation.Rotate ? Cursors.Hand : Cursors.SizeNWSE };
+            handle.MouseLeftButtonDown += TransformHandle_MouseDown; Canvas.SetLeft(handle, point.X - 7); Canvas.SetTop(handle, point.Y - 7); SceneCanvas.Children.Add(handle);
+        }
+    }
+    private static Vector2 Rotate(Vector2 point, Vector2 center, float degrees)
+    {
+        var angle = degrees * MathF.PI / 180; var x = point.X - center.X; var y = point.Y - center.Y;
+        return new(center.X + x * MathF.Cos(angle) - y * MathF.Sin(angle), center.Y + x * MathF.Sin(angle) + y * MathF.Cos(angle));
     }
 
     private void RefreshInspector()
