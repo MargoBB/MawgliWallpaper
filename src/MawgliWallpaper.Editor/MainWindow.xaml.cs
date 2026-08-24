@@ -19,6 +19,7 @@ using Brushes = System.Windows.Media.Brushes;
 using Cursors = System.Windows.Input.Cursors;
 using TextBox = System.Windows.Controls.TextBox;
 using WpfComboBox = System.Windows.Controls.ComboBox;
+using WpfComboBoxItem = System.Windows.Controls.ComboBoxItem;
 using WpfFontFamily = System.Windows.Media.FontFamily;
 using Transform = MawgliWallpaper.Core.Transform;
 using MessageBox = System.Windows.MessageBox;
@@ -223,14 +224,16 @@ public partial class MainWindow : Window
         if (_updatingInspector || Selected is not { } item) return;
         bool changed = sender switch
         {
-            WpfComboBox box when box == ClockFormatBox => _sceneEditor.UpdateComponent<ClockComponent>(item.Id, x => x.Format = box.Text),
-            WpfComboBox box when box == DateFormatBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Format = box.Text),
-            WpfComboBox box when box == DateCultureBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Culture = box.Text),
-            WpfComboBox box when box == TextAlignmentBox && Enum.TryParse<MawgliWallpaper.Core.TextAlignment>(box.Text, out var alignment) => UpdateWidgetStyle(item.Id, alignment: alignment),
+            WpfComboBox box when box == ClockFormatBox => _sceneEditor.UpdateComponent<ClockComponent>(item.Id, x => x.Format = ComboValue(box)),
+            WpfComboBox box when box == DateFormatBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Format = ComboValue(box)),
+            WpfComboBox box when box == DateCultureBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Culture = ComboValue(box)),
+            WpfComboBox box when box == TextAlignmentBox && WidgetFormatter.TryParseAlignment(ComboValue(box), out var alignment) => UpdateWidgetStyle(item.Id, alignment: alignment),
             _ => false
         };
         WidgetChanged(changed, "Widget updated");
     }
+
+    private static string ComboValue(WpfComboBox box) => box.SelectedItem is WpfComboBoxItem item ? item.Content?.ToString() ?? string.Empty : box.Text;
 
     private void WidgetChanged(bool changed, string status) { if (!changed) return; SetDirty(true); RefreshAll(status); }
     private bool UpdateWidgetStyle(Guid id, string? font = null, float? size = null, RgbaColor? color = null, MawgliWallpaper.Core.TextAlignment? alignment = null)

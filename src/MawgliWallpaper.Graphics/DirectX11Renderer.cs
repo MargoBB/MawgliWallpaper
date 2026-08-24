@@ -107,7 +107,7 @@ public sealed class DirectX11Renderer : IRenderer
         using (format)
         using (var brush = context.CreateSolidColorBrush(new Color4(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f * Math.Clamp(transform.Opacity, 0, 1))))
         {
-            format.TextAlignment = alignment switch { MawgliWallpaper.Core.TextAlignment.Left => Vortice.DirectWrite.TextAlignment.Leading, MawgliWallpaper.Core.TextAlignment.Right => Vortice.DirectWrite.TextAlignment.Trailing, _ => Vortice.DirectWrite.TextAlignment.Center };
+            format.TextAlignment = TextAlignmentMapping.ToDirectWrite(alignment);
             format.ParagraphAlignment = ParagraphAlignment.Center;
             format.WordWrapping = WordWrapping.Wrap;
             context.DrawText(text, format, new Rect(transform.Position.X, transform.Position.Y, width, height), brush);

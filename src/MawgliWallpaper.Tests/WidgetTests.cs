@@ -1,10 +1,39 @@
 using MawgliWallpaper.Core;
 using MawgliWallpaper.ProjectSystem;
+using MawgliWallpaper.Graphics;
 
 namespace MawgliWallpaper.Tests;
 
 public sealed class WidgetTests
 {
+    [Theory]
+    [InlineData("Left", TextAlignment.Left, Vortice.DirectWrite.TextAlignment.Leading)]
+    [InlineData("Center", TextAlignment.Center, Vortice.DirectWrite.TextAlignment.Center)]
+    [InlineData("Right", TextAlignment.Right, Vortice.DirectWrite.TextAlignment.Trailing)]
+    public void AlignmentMapsExplicitlyFromInspectorValueToRenderer(string inspectorValue, TextAlignment expected, Vortice.DirectWrite.TextAlignment rendered)
+    {
+        Assert.True(WidgetFormatter.TryParseAlignment(inspectorValue, out var model));
+        Assert.Equal(expected, model);
+        Assert.Equal(rendered, TextAlignmentMapping.ToDirectWrite(model));
+    }
+
+    [Theory]
+    [InlineData(TextAlignment.Left)]
+    [InlineData(TextAlignment.Center)]
+    [InlineData(TextAlignment.Right)]
+    public void ClockAlignmentRoundTripsThroughProject(TextAlignment alignment)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            var archive = new ProjectArchive(); var project = archive.CreateProject("Alignment"); var clock = new SceneEditor(project.Scene).AddClock(); clock.GetComponent<ClockComponent>()!.Alignment = alignment;
+            var path = Path.Combine(root, "alignment.mwp"); archive.Save(project, path);
+            using var loaded = archive.Load(path);
+            Assert.Equal(alignment, loaded.Project.Scene.Objects.Single().GetComponent<ClockComponent>()!.Alignment);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void CreatesIndependentWidgetsAndSupportsUndoRedoAndDuplicate()
     {
