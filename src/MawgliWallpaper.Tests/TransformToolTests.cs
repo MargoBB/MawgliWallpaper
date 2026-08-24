@@ -73,10 +73,25 @@ public sealed class TransformToolTests
     }
 
     [Fact]
-    public void RotationSnapIsMagneticButAllowsFreeAnglesAndExit()
+    public void RotationSnapUsesHysteresisForJitterSequence()
     {
-        AssertRotation(89, 90); AssertRotation(91, 90); AssertRotation(80, 80);
-        var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(89)); Assert.Equal(90, item.Transform.Rotation, 3); tool.Update(PointAt(93)); Assert.Equal(93, item.Transform.Rotation, 2); tool.End();
+        var inputs = new[] { 89f, 89.5f, 90.2f, 89.7f, 90.4f, 89.8f, 91f, 94f, 97f, 99f };
+        var outputs = new[] { 90f, 90f, 90f, 90f, 90f, 90f, 90f, 90f, 90f, 99f };
+        var snapped = new[] { true, true, true, true, true, true, true, true, true, false };
+        var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0));
+        for (var index = 0; index < inputs.Length; index++) { tool.Update(PointAt(inputs[index])); Assert.Equal(outputs[index], item.Transform.Rotation, 2); Assert.Equal(snapped[index], tool.IsRotationSnapped); }
+        tool.End();
+    }
+
+    [Fact]
+    public void RotationSnapWorksInBothDirectionsAndAtEveryPrimaryAngle()
+    {
+        AssertRotation(89, 90, true); AssertRotation(93, 90, true); AssertRotation(80, 80, false);
+        foreach (var target in new[] { 0f, 90f, 180f, 270f, 360f })
+        {
+            var item = Item(Vector2.Zero, new(100, 100)); item.Transform.Rotation = target; var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(1));
+            Assert.Equal(target, item.Transform.Rotation, 2); Assert.True(tool.IsRotationSnapped); Assert.Equal(target, tool.RotationSnapTarget); tool.End();
+        }
     }
 
     [Fact]
@@ -104,5 +119,5 @@ public sealed class TransformToolTests
     private static Vector2 Center(Transform transform) => new(transform.Position.X + transform.Size.X / 2, transform.Position.Y + transform.Size.Y / 2);
     private static Vector2 WorldCorner(Transform transform, float sx, float sy) { var center = Center(transform); var radians = transform.Rotation * MathF.PI / 180; var x = sx * transform.Size.X / 2; var y = sy * transform.Size.Y / 2; return new(center.X + x * MathF.Cos(radians) - y * MathF.Sin(radians), center.Y + x * MathF.Sin(radians) + y * MathF.Cos(radians)); }
     private static Vector2 PointAt(float degrees) { var radians = degrees * MathF.PI / 180; return new(50 + 50 * MathF.Cos(radians), 50 + 50 * MathF.Sin(radians)); }
-    private static void AssertRotation(float input, float expected) { var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(input)); tool.End(); Assert.Equal(expected, item.Transform.Rotation, 2); }
+    private static void AssertRotation(float input, float expected, bool snapped) { var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(input)); Assert.Equal(expected, item.Transform.Rotation, 2); Assert.Equal(snapped, tool.IsRotationSnapped); tool.End(); }
 }

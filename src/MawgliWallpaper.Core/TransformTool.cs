@@ -5,21 +5,22 @@ public enum TransformOperation { Move, TopLeft, TopRight, BottomLeft, BottomRigh
 
 public sealed class TransformTool
 {
-    public const float RotationSnapAngle = 5f;
-    public const float RotationSnapReleaseAngle = 2f;
+    public const float RotationSnapEnterThreshold = 5f;
+    public const float RotationSnapReleaseThreshold = 8f;
     public const float MinimumSize = 1f;
     private GameObject? _selected;
     private TransformOperation _operation;
     private Vector2 _pointerStart;
     private Transform _start = new();
     private float? _snappedAngle;
-    private float? _suppressedSnapAngle;
     public GameObject? SelectedObject => _selected;
     public bool IsActive => _selected is not null;
+    public bool IsRotationSnapped => _snappedAngle.HasValue;
+    public float? RotationSnapTarget => _snappedAngle;
 
     public void Begin(GameObject selected, TransformOperation operation, Vector2 scenePointer)
     {
-        _selected = selected; _operation = operation; _pointerStart = scenePointer; _start = Copy(selected.Transform); _snappedAngle = null; _suppressedSnapAngle = null;
+        _selected = selected; _operation = operation; _pointerStart = scenePointer; _start = Copy(selected.Transform); _snappedAngle = null;
     }
 
     public void Update(Vector2 scenePointer, TransformModifiers modifiers = TransformModifiers.None)
@@ -31,23 +32,19 @@ public sealed class TransformTool
         UpdateResize(Rotate(delta, -_start.Rotation), modifiers);
     }
 
-    public void End() { _selected = null; _snappedAngle = null; _suppressedSnapAngle = null; }
+    public void End() { _selected = null; _snappedAngle = null; }
 
     private void UpdateRotation(Vector2 pointer)
     {
         var center = Center(_start); var startAngle = MathF.Atan2(_pointerStart.Y - center.Y, _pointerStart.X - center.X); var angle = MathF.Atan2(pointer.Y - center.Y, pointer.X - center.X);
-        var raw = _start.Rotation + (angle - startAngle) * 180 / MathF.PI; var target = MathF.Round(raw / 45f) * 45f; var distance = MathF.Abs(raw - target);
+        var raw = _start.Rotation + (angle - startAngle) * 180 / MathF.PI;
         if (_snappedAngle is float snapped)
         {
-            if (MathF.Abs(raw - snapped) <= RotationSnapReleaseAngle) { _selected!.Transform.Rotation = snapped; return; }
-            _snappedAngle = null; _suppressedSnapAngle = snapped;
+            if (MathF.Abs(raw - snapped) <= RotationSnapReleaseThreshold) { _selected!.Transform.Rotation = snapped; return; }
+            _snappedAngle = null; _selected!.Transform.Rotation = raw; return;
         }
-        if (_suppressedSnapAngle is float suppressed)
-        {
-            if (MathF.Abs(raw - suppressed) <= RotationSnapAngle) { _selected!.Transform.Rotation = raw; return; }
-            _suppressedSnapAngle = null;
-        }
-        if (distance <= RotationSnapAngle) { _snappedAngle = target; _selected!.Transform.Rotation = target; }
+        var target = MathF.Round(raw / 90f) * 90f;
+        if (MathF.Abs(raw - target) <= RotationSnapEnterThreshold) { _snappedAngle = target; _selected!.Transform.Rotation = target; }
         else _selected!.Transform.Rotation = raw;
     }
 
