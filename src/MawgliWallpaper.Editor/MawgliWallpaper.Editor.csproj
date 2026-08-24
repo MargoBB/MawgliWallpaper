@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\MawgliWallpaper.Core\MawgliWallpaper.Core.csproj" />
+    <ProjectReference Include="..\MawgliWallpaper.ProjectSystem\MawgliWallpaper.ProjectSystem.csproj" />
+    <ProjectReference Include="..\MawgliWallpaper.Graphics\MawgliWallpaper.Graphics.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,62 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A4CC7CA1-7017-42ED-B577-18CDE25E5267}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.Core", "src\MawgliWallpaper.Core\MawgliWallpaper.Core.csproj", "{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.ProjectSystem", "src\MawgliWallpaper.ProjectSystem\MawgliWallpaper.ProjectSystem.csproj", "{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.Graphics", "src\MawgliWallpaper.Graphics\MawgliWallpaper.Graphics.csproj", "{F85F809C-377B-42DE-BEC9-5819A019914E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.Runtime", "src\MawgliWallpaper.Runtime\MawgliWallpaper.Runtime.csproj", "{9D958691-7354-4EDB-9B07-441E4B72CEED}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.Editor", "src\MawgliWallpaper.Editor\MawgliWallpaper.Editor.csproj", "{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MawgliWallpaper.Tests", "src\MawgliWallpaper.Tests\MawgliWallpaper.Tests.csproj", "{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F85F809C-377B-42DE-BEC9-5819A019914E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F85F809C-377B-42DE-BEC9-5819A019914E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F85F809C-377B-42DE-BEC9-5819A019914E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F85F809C-377B-42DE-BEC9-5819A019914E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9D958691-7354-4EDB-9B07-441E4B72CEED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9D958691-7354-4EDB-9B07-441E4B72CEED}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9D958691-7354-4EDB-9B07-441E4B72CEED}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9D958691-7354-4EDB-9B07-441E4B72CEED}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{FC1D65C1-FFC5-4C83-AC03-9647EC0ACCB3} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+		{968CB7BD-7C8B-4D8E-88A8-E60C3E976ECC} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+		{F85F809C-377B-42DE-BEC9-5819A019914E} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+		{9D958691-7354-4EDB-9B07-441E4B72CEED} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+		{2E540E4B-6ECE-4CCC-848C-F7BD096DF6F5} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+		{A305F5D1-7076-4123-ACB7-D4E2D8EEC0C5} = {A4CC7CA1-7017-42ED-B577-18CDE25E5267}
+	EndGlobalSection
+EndGlobal

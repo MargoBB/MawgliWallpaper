@@ -1,0 +1,117 @@
+using System.Numerics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using MawgliWallpaper.Core;
+using Vortice.Direct2D1;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+using static Vortice.Direct2D1.D2D1;
+using static Vortice.Direct3D11.D3D11;
+using static Vortice.DXGI.DXGI;
+
+namespace MawgliWallpaper.Graphics;
+
+public sealed class DirectX11Renderer : IRenderer
+{
+    private ID3D11Device? _device;
+    private IDXGISwapChain1? _swapChain;
+    private ID2D1Factory1? _d2dFactory;
+    private ID2D1Device? _d2dDevice;
+    private ID2D1DeviceContext? _context;
+    private ID2D1Bitmap1? _target;
+    private readonly Dictionary<string, ID2D1Bitmap> _images = new(StringComparer.OrdinalIgnoreCase);
+
+    public void Initialize(nint windowHandle, int width, int height)
+    {
+        D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport,
+            [Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0], out _device).CheckError();
+
+        using var dxgiDevice = _device!.QueryInterface<IDXGIDevice>();
+        using var adapter = dxgiDevice.GetAdapter();
+        using var factory = adapter.GetParent<IDXGIFactory2>();
+        var description = new SwapChainDescription1
+        {
+            Width = (uint)Math.Max(1, width), Height = (uint)Math.Max(1, height),
+            Format = Format.B8G8R8A8_UNorm, BufferCount = 2,
+            BufferUsage = Usage.RenderTargetOutput, SampleDescription = new SampleDescription(1, 0),
+            Scaling = Scaling.Stretch, SwapEffect = SwapEffect.FlipSequential, AlphaMode = AlphaMode.Ignore
+        };
+        _swapChain = factory.CreateSwapChainForHwnd(_device, windowHandle, description);
+        _d2dFactory = D2D1CreateFactory<ID2D1Factory1>();
+        _d2dDevice = _d2dFactory.CreateDevice(dxgiDevice);
+        _context = _d2dDevice.CreateDeviceContext(DeviceContextOptions.None);
+        CreateTarget();
+    }
+
+    private void CreateTarget()
+    {
+        using var surface = _swapChain!.GetBuffer<IDXGISurface>(0);
+        _target = _context!.CreateBitmapFromDxgiSurface(surface, new BitmapProperties1
+        {
+            PixelFormat = new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
+            DpiX = 96, DpiY = 96, BitmapOptions = BitmapOptions.Target | BitmapOptions.CannotDraw
+        });
+        _context.Target = _target;
+    }
+
+    public void Render(Scene scene, Func<string, string> resolveAsset)
+    {
+        var context = _context ?? throw new InvalidOperationException("Renderer is not initialized.");
+        context.BeginDraw();
+        context.Clear(new Color4(0.025f, 0.03f, 0.05f, 1));
+        foreach (var item in scene.Objects.Where(x => x.Enabled))
+        {
+            var image = item.GetComponent<ImageComponent>();
+            if (image is null || !image.Enabled) continue;
+            var path = resolveAsset(image.AssetPath);
+            if (!File.Exists(path)) continue;
+            var bitmap = GetBitmap(path);
+            var t = item.Transform;
+            var center = new System.Numerics.Vector2(t.Position.X + bitmap.Size.Width * t.Scale.X / 2,
+                t.Position.Y + bitmap.Size.Height * t.Scale.Y / 2);
+            context.Transform = Matrix3x2.CreateScale(t.Scale.X, t.Scale.Y, new System.Numerics.Vector2(t.Position.X, t.Position.Y))
+                * Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center);
+            context.DrawBitmap(bitmap, t.Opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear);
+        }
+        context.Transform = Matrix3x2.Identity;
+        context.EndDraw();
+        _swapChain!.Present(1, PresentFlags.None);
+    }
+
+    private ID2D1Bitmap GetBitmap(string path)
+    {
+        if (_images.TryGetValue(path, out var cached)) return cached;
+        using var source = new Bitmap(path);
+        using var converted = new Bitmap(source.Width, source.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (var graphics = System.Drawing.Graphics.FromImage(converted)) graphics.DrawImageUnscaled(source, 0, 0);
+        var area = new Rectangle(0, 0, converted.Width, converted.Height);
+        var data = converted.LockBits(area, ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        ID2D1Bitmap bitmap;
+        try
+        {
+            bitmap = _context!.CreateBitmap(new SizeI(converted.Width, converted.Height), data.Scan0, (uint)data.Stride,
+                new BitmapProperties(new Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied)));
+        }
+        finally { converted.UnlockBits(data); }
+        _images[path] = bitmap;
+        return bitmap;
+    }
+
+    public void Resize(int width, int height)
+    {
+        if (_swapChain is null || width <= 0 || height <= 0) return;
+        _context!.Target = null;
+        _target?.Dispose();
+        _swapChain.ResizeBuffers(2, (uint)width, (uint)height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
+        CreateTarget();
+    }
+
+    public void Dispose()
+    {
+        foreach (var image in _images.Values) image.Dispose();
+        _target?.Dispose(); _context?.Dispose(); _d2dDevice?.Dispose(); _d2dFactory?.Dispose();
+        _swapChain?.Dispose(); _device?.Dispose();
+    }
+}

@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.dotnet-cli/
+.nuget-packages/
+*.user
+*.suo
+logs/

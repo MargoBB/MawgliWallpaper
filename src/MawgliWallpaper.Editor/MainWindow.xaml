@@ -1,0 +1,20 @@
+﻿<Window x:Class="MawgliWallpaper.Editor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:MawgliWallpaper.Editor"
+        mc:Ignorable="d"
+        Title="Mawgli Wallpaper Editor — Vertical Slice" Height="620" Width="980">
+    <DockPanel Background="#151821">
+        <Border DockPanel.Dock="Top" Background="#202532" Padding="12"><StackPanel Orientation="Horizontal">
+            <Button Content="New project" Click="New_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Add image" Click="AddImage_Click" Padding="14,7" Margin="0,0,8,0"/>
+            <Button Content="Save .mwp" Click="Save_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Load .mwp" Click="Load_Click" Padding="14,7"/>
+        </StackPanel></Border>
+        <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Create or load a project."/></StatusBar>
+        <Grid Margin="12"><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <GroupBox Header="SCENE" Foreground="White" Margin="0,0,12,0"><ListBox x:Name="ObjectsList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="Name"/></GroupBox>
+            <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1"><Grid><Image x:Name="PreviewImage" Stretch="Uniform"/><TextBlock x:Name="EmptyText" Text="Add an image to the scene" Foreground="#7C8497" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>
+        </Grid>
+    </DockPanel>
+</Window>
