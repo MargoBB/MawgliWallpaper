@@ -15,11 +15,17 @@ public sealed class GameObject
     public Transform Transform { get; init; } = new();
     public List<Component> Components { get; init; } = [];
 
+    [JsonIgnore]
+    public string DisplayName => $"{(GetComponent<ImageComponent>() is not null ? "Image" : GetComponent<TextComponent>() is not null ? "Text" : GetComponent<ClockComponent>() is not null ? "Clock" : GetComponent<DateComponent>() is not null ? "Date" : "Object")}  •  {Name}";
+
     public T? GetComponent<T>() where T : Component => Components.OfType<T>().FirstOrDefault();
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
 [JsonDerivedType(typeof(ImageComponent), "image")]
+[JsonDerivedType(typeof(TextComponent), "text")]
+[JsonDerivedType(typeof(ClockComponent), "clock")]
+[JsonDerivedType(typeof(DateComponent), "date")]
 public abstract class Component
 {
     public bool Enabled { get; set; } = true;
@@ -28,6 +34,41 @@ public abstract class Component
 public sealed class ImageComponent : Component
 {
     public string AssetPath { get; set; } = string.Empty;
+}
+
+public enum TextAlignment { Left, Center, Right }
+
+public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
+{
+    public static RgbaColor White => new(255, 255, 255);
+}
+
+public sealed class TextComponent : Component
+{
+    public string Content { get; set; } = "Hello World";
+    public string FontFamily { get; set; } = "Segoe UI";
+    public float FontSize { get; set; } = 32;
+    public RgbaColor Color { get; set; } = RgbaColor.White;
+    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+}
+
+public sealed class ClockComponent : Component
+{
+    public string Format { get; set; } = "HH:mm";
+    public string FontFamily { get; set; } = "Segoe UI";
+    public float FontSize { get; set; } = 48;
+    public RgbaColor Color { get; set; } = RgbaColor.White;
+    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+}
+
+public sealed class DateComponent : Component
+{
+    public string Format { get; set; } = "d MMMM yyyy";
+    public string Culture { get; set; } = string.Empty;
+    public string FontFamily { get; set; } = "Segoe UI";
+    public float FontSize { get; set; } = 32;
+    public RgbaColor Color { get; set; } = RgbaColor.White;
+    public TextAlignment Alignment { get; set; } = TextAlignment.Center;
 }
 
 public sealed class Transform

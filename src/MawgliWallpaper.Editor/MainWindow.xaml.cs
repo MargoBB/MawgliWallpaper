@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using MawgliWallpaper.Core;
 using MawgliWallpaper.ProjectSystem;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
@@ -17,6 +18,8 @@ using Path = System.IO.Path;
 using Brushes = System.Windows.Media.Brushes;
 using Cursors = System.Windows.Input.Cursors;
 using TextBox = System.Windows.Controls.TextBox;
+using WpfComboBox = System.Windows.Controls.ComboBox;
+using WpfFontFamily = System.Windows.Media.FontFamily;
 using Transform = MawgliWallpaper.Core.Transform;
 using MessageBox = System.Windows.MessageBox;
 
@@ -38,6 +41,8 @@ public partial class MainWindow : Window
     private Vector2 _dragObjectStart;
     private Scene? _dragBefore;
     private FrameworkElement? _dragElement;
+    private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Dictionary<Guid, TextBlock> _widgetPreviews = [];
 
     public MainWindow()
     {
@@ -45,7 +50,7 @@ public partial class MainWindow : Window
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene);
         var monitors = new List<MonitorChoice> { new("All Monitors", null) };
         monitors.AddRange(System.Windows.Forms.Screen.AllScreens.Select((screen, index) => new MonitorChoice($"Monitor {index}: {screen.DeviceName}", screen.DeviceName)));
-        MonitorSelector.ItemsSource = monitors; RefreshAll("New scene");
+        MonitorSelector.ItemsSource = monitors; _widgetTimer.Tick += (_, _) => UpdateWidgetPreviews(); _widgetTimer.Start(); RefreshAll("New scene");
     }
 
     private GameObject? Selected => _selectedId is Guid id ? _project.Scene.Objects.FirstOrDefault(x => x.Id == id) : null;
@@ -62,6 +67,10 @@ public partial class MainWindow : Window
         var bitmap = LoadBitmap(dialog.FileName); var asset = _archive.ImportAsset(_project, dialog.FileName); var name = FriendlyName(Path.GetFileNameWithoutExtension(dialog.FileName));
         var item = _sceneEditor.AddImage(asset, name, new Vector2(bitmap.PixelWidth, bitmap.PixelHeight)); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added object: {item.Name}");
     }
+    private void AddText_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddText());
+    private void AddClock_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddClock());
+    private void AddDate_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddDate());
+    private void SelectCreated(GameObject item) { _selectedId = item.Id; SetDirty(true); RefreshAll($"Added object: {item.Name}"); }
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
@@ -118,14 +127,18 @@ public partial class MainWindow : Window
 
     private void RefreshCanvas()
     {
-        SceneCanvas.Children.Clear();
+        SceneCanvas.Children.Clear(); _widgetPreviews.Clear();
         foreach (var item in _project.Scene.Objects.Where(x => x.Enabled))
         {
-            var imageComponent = item.GetComponent<ImageComponent>(); if (imageComponent is null || !imageComponent.Enabled) continue;
             FrameworkElement content;
-            if (_archive.TryResolveAsset(_project, imageComponent.AssetPath, out var path))
-                content = new System.Windows.Controls.Image { Source = LoadBitmap(path), Stretch = Stretch.Fill };
-            else content = new Border { Background = Brushes.DarkRed, Child = new TextBlock { Text = $"Missing Asset\n{imageComponent.AssetPath}", Foreground = Brushes.White, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            var imageComponent = item.GetComponent<ImageComponent>();
+            if (imageComponent is { Enabled: true })
+            {
+                if (_archive.TryResolveAsset(_project, imageComponent.AssetPath, out var path)) content = new System.Windows.Controls.Image { Source = LoadBitmap(path), Stretch = Stretch.Fill };
+                else content = new Border { Background = Brushes.DarkRed, Child = new TextBlock { Text = $"Missing Asset\n{imageComponent.AssetPath}", Foreground = Brushes.White, TextAlignment = System.Windows.TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            }
+            else if (TryCreateWidgetPreview(item, out var preview)) { content = preview; _widgetPreviews[item.Id] = preview; }
+            else continue;
             var t = item.Transform; var border = new Border
             {
                 Width = Math.Max(1, t.Size.X), Height = Math.Max(1, t.Size.Y), Child = content, Opacity = Math.Clamp(t.Opacity, 0, 1),
@@ -135,6 +148,17 @@ public partial class MainWindow : Window
             var transforms = new TransformGroup(); transforms.Children.Add(new ScaleTransform(t.Scale.X, t.Scale.Y)); transforms.Children.Add(new RotateTransform(t.Rotation)); border.RenderTransform = transforms;
             Canvas.SetLeft(border, t.Position.X); Canvas.SetTop(border, t.Position.Y); border.MouseLeftButtonDown += CanvasObject_MouseDown; border.MouseMove += CanvasObject_MouseMove; border.MouseLeftButtonUp += CanvasObject_MouseUp;
             SceneCanvas.Children.Add(border);
+        }
+    }
+
+    private void UpdateWidgetPreviews()
+    {
+        var now = DateTime.Now;
+        foreach (var (id, preview) in _widgetPreviews)
+        {
+            var item = _project.Scene.Objects.FirstOrDefault(x => x.Id == id); if (item is null) continue;
+            if (item.GetComponent<ClockComponent>() is { Enabled: true } clock) preview.Text = WidgetFormatter.Clock(clock, now);
+            else if (item.GetComponent<DateComponent>() is { Enabled: true } date) preview.Text = WidgetFormatter.Date(date, now);
         }
     }
 
@@ -164,6 +188,13 @@ public partial class MainWindow : Window
         {
             NameBox.Text = item.Name; Xbox.Text = F(item.Transform.Position.X); Ybox.Text = F(item.Transform.Position.Y); WidthBox.Text = F(item.Transform.Size.X); HeightBox.Text = F(item.Transform.Size.Y);
             RotationBox.Text = F(item.Transform.Rotation); OpacityBox.Text = F(item.Transform.Opacity * 100);
+            var text = item.GetComponent<TextComponent>(); var clock = item.GetComponent<ClockComponent>(); var date = item.GetComponent<DateComponent>();
+            TextInspectorPanel.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible; ClockInspectorPanel.Visibility = clock is null ? Visibility.Collapsed : Visibility.Visible; DateInspectorPanel.Visibility = date is null ? Visibility.Collapsed : Visibility.Visible;
+            TextStyleInspectorPanel.Visibility = text is null && clock is null && date is null ? Visibility.Collapsed : Visibility.Visible;
+            if (text is not null) TextContentBox.Text = text.Content;
+            if (clock is not null) ClockFormatBox.Text = clock.Format;
+            if (date is not null) { DateFormatBox.Text = date.Format; DateCultureBox.Text = date.Culture; }
+            var style = WidgetStyle(item); if (style is not null) { FontFamilyBox.Text = style.Value.Font; FontSizeBox.Text = F(style.Value.Size); TextColorBox.Text = ColorText(style.Value.Color); TextAlignmentBox.Text = style.Value.Alignment.ToString(); }
         }
         _updatingInspector = false;
     }
@@ -172,7 +203,11 @@ public partial class MainWindow : Window
     {
         if (_updatingInspector || sender is not TextBox box || Selected is not { } item) return;
         if ((string?)box.Tag == "Name") { if (_sceneEditor.Rename(item.Id, box.Text)) { SetDirty(true); RefreshAll("Object renamed"); } return; }
+        if ((string?)box.Tag == "TextContent") { WidgetChanged(_sceneEditor.UpdateComponent<TextComponent>(item.Id, x => x.Content = box.Text), "Text updated"); return; }
+        if ((string?)box.Tag == "FontFamily") { WidgetChanged(UpdateWidgetStyle(item.Id, font: box.Text), "Font updated"); return; }
+        if ((string?)box.Tag == "TextColor") { if (TryColor(box.Text, out var color)) WidgetChanged(UpdateWidgetStyle(item.Id, color: color), "Color updated"); else RefreshInspector(); return; }
         if (!float.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) { RefreshInspector(); return; }
+        if ((string?)box.Tag == "FontSize") { WidgetChanged(UpdateWidgetStyle(item.Id, size: Math.Max(1, value)), "Font size updated"); return; }
         var source = item.Transform; var changed = new Transform { Position = source.Position, Size = source.Size, Scale = source.Scale, Rotation = source.Rotation, Opacity = source.Opacity };
         switch ((string?)box.Tag)
         {
@@ -181,6 +216,56 @@ public partial class MainWindow : Window
             case "Rotation": changed.Rotation = value; break; case "Opacity": changed.Opacity = Math.Clamp(value / 100, 0, 1); break; default: return;
         }
         if (_sceneEditor.SetTransform(item.Id, changed)) { SetDirty(true); RefreshAll($"Updated {box.Tag}"); }
+    }
+
+    private void WidgetCombo_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updatingInspector || Selected is not { } item) return;
+        bool changed = sender switch
+        {
+            WpfComboBox box when box == ClockFormatBox => _sceneEditor.UpdateComponent<ClockComponent>(item.Id, x => x.Format = box.Text),
+            WpfComboBox box when box == DateFormatBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Format = box.Text),
+            WpfComboBox box when box == DateCultureBox => _sceneEditor.UpdateComponent<DateComponent>(item.Id, x => x.Culture = box.Text),
+            WpfComboBox box when box == TextAlignmentBox && Enum.TryParse<MawgliWallpaper.Core.TextAlignment>(box.Text, out var alignment) => UpdateWidgetStyle(item.Id, alignment: alignment),
+            _ => false
+        };
+        WidgetChanged(changed, "Widget updated");
+    }
+
+    private void WidgetChanged(bool changed, string status) { if (!changed) return; SetDirty(true); RefreshAll(status); }
+    private bool UpdateWidgetStyle(Guid id, string? font = null, float? size = null, RgbaColor? color = null, MawgliWallpaper.Core.TextAlignment? alignment = null)
+    {
+        if (Selected?.GetComponent<TextComponent>() is not null) return _sceneEditor.UpdateComponent<TextComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
+        if (Selected?.GetComponent<ClockComponent>() is not null) return _sceneEditor.UpdateComponent<ClockComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
+        if (Selected?.GetComponent<DateComponent>() is not null) return _sceneEditor.UpdateComponent<DateComponent>(id, x => { if (font is not null) x.FontFamily = font; if (size is not null) x.FontSize = size.Value; if (color is not null) x.Color = color.Value; if (alignment is not null) x.Alignment = alignment.Value; });
+        return false;
+    }
+
+    private static (string Font, float Size, RgbaColor Color, MawgliWallpaper.Core.TextAlignment Alignment)? WidgetStyle(GameObject item)
+    {
+        if (item.GetComponent<TextComponent>() is { } text) return (text.FontFamily, text.FontSize, text.Color, text.Alignment);
+        if (item.GetComponent<ClockComponent>() is { } clock) return (clock.FontFamily, clock.FontSize, clock.Color, clock.Alignment);
+        if (item.GetComponent<DateComponent>() is { } date) return (date.FontFamily, date.FontSize, date.Color, date.Alignment);
+        return null;
+    }
+
+    private static bool TryCreateWidgetPreview(GameObject item, out TextBlock preview)
+    {
+        string? value = null; var style = WidgetStyle(item);
+        if (item.GetComponent<TextComponent>() is { Enabled: true } text) value = text.Content;
+        else if (item.GetComponent<ClockComponent>() is { Enabled: true } clock) value = WidgetFormatter.Clock(clock, DateTime.Now);
+        else if (item.GetComponent<DateComponent>() is { Enabled: true } date) value = WidgetFormatter.Date(date, DateTime.Now);
+        if (value is null || style is null) { preview = null!; return false; }
+        var color = style.Value.Color;
+        preview = new TextBlock { Text = value, FontFamily = new WpfFontFamily(string.IsNullOrWhiteSpace(style.Value.Font) ? "Segoe UI" : style.Value.Font), FontSize = Math.Max(1, style.Value.Size), Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(color.A, color.R, color.G, color.B)), TextAlignment = style.Value.Alignment switch { MawgliWallpaper.Core.TextAlignment.Left => System.Windows.TextAlignment.Left, MawgliWallpaper.Core.TextAlignment.Right => System.Windows.TextAlignment.Right, _ => System.Windows.TextAlignment.Center }, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        return true;
+    }
+    private static string ColorText(RgbaColor color) => color.A == 255 ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
+    private static bool TryColor(string value, out RgbaColor color)
+    {
+        color = RgbaColor.White; var text = value.Trim().TrimStart('#');
+        if (text.Length is not (6 or 8) || !uint.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsed)) return false;
+        color = text.Length == 6 ? new((byte)(parsed >> 16), (byte)(parsed >> 8), (byte)parsed) : new((byte)(parsed >> 16), (byte)(parsed >> 8), (byte)parsed, (byte)(parsed >> 24)); return true;
     }
 
     private void Window_KeyDown(object sender, WpfKeyEventArgs e)
@@ -207,7 +292,7 @@ public partial class MainWindow : Window
         if (!_dirty) return true; var result = MessageBox.Show("Save changes?", "Mawgli Wallpaper", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         return result switch { MessageBoxResult.Yes => SaveProject(), MessageBoxResult.No => true, _ => false };
     }
-    private void Window_Closing(object? sender, CancelEventArgs e) { if (!ConfirmDiscard()) e.Cancel = true; else _loaded?.Dispose(); }
+    private void Window_Closing(object? sender, CancelEventArgs e) { if (!ConfirmDiscard()) e.Cancel = true; else { _widgetTimer.Stop(); _loaded?.Dispose(); } }
     private void SetDirty(bool value) { _dirty = value; DirtyText.Text = value ? "Unsaved *" : "Saved"; UpdateTitle(); }
     private void UpdateTitle() => Title = $"Mawgli Wallpaper Editor — {_project.Name}{(_dirty ? " *" : string.Empty)}";
     private static string F(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);

@@ -10,7 +10,7 @@
         <Border DockPanel.Dock="Top" Background="#202532" Padding="9">
             <WrapPanel>
                 <Button Content="New" Click="New_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Open" Click="Load_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Save" Click="Save_Click" Style="{StaticResource ToolbarButton}"/>
-                <Separator Margin="5,0"/><Button Content="+ Add Object → Image" Click="AddImage_Click" Style="{StaticResource ToolbarButton}"/>
+                <Separator Margin="5,0"/><Menu Background="Transparent" Foreground="White" VerticalAlignment="Center"><MenuItem Header="+ Add Object"><MenuItem Header="Image" Click="AddImage_Click"/><MenuItem Header="Text" Click="AddText_Click"/><MenuItem Header="Clock" Click="AddClock_Click"/><MenuItem Header="Date" Click="AddDate_Click"/></MenuItem></Menu>
                 <Button Content="Delete" Click="Delete_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Duplicate" Click="Duplicate_Click" Style="{StaticResource ToolbarButton}"/>
                 <Button Content="↑ Up" Click="Up_Click" Style="{StaticResource ToolbarButton}"/><Button Content="↓ Down" Click="Down_Click" Style="{StaticResource ToolbarButton}"/>
                 <Button x:Name="UndoButton" Content="Undo" Click="Undo_Click" Style="{StaticResource ToolbarButton}"/><Button x:Name="RedoButton" Content="Redo" Click="Redo_Click" Style="{StaticResource ToolbarButton}"/>
@@ -21,7 +21,7 @@
         <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Ready"/><Separator/><TextBlock x:Name="DirtyText"/></StatusBar>
         <Grid Margin="10"><Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
             <GroupBox Header="SCENE" Foreground="White" Margin="0,0,10,0">
-                <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="Name" SelectionChanged="Hierarchy_SelectionChanged"/>
+                <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged"/>
             </GroupBox>
             <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
                 <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#111522"/></Viewbox>
@@ -31,6 +31,18 @@
                     <TextBlock x:Name="NoSelectionText" Text="No object selected" Foreground="#8D95A8" HorizontalAlignment="Center" Margin="0,25"/>
                     <StackPanel x:Name="InspectorPanel">
                         <TextBlock Text="Name"/><TextBox x:Name="NameBox" Tag="Name" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,4,0,14"/>
+                        <StackPanel x:Name="TextInspectorPanel">
+                            <TextBlock Text="TEXT" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <TextBlock Text="Content"/><TextBox x:Name="TextContentBox" Tag="TextContent" AcceptsReturn="True" LostKeyboardFocus="Inspector_Commit" Margin="0,3,0,8"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ClockInspectorPanel"><TextBlock Text="CLOCK" FontWeight="Bold" Margin="0,0,0,8"/><TextBlock Text="Format"/><ComboBox x:Name="ClockFormatBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,8"><ComboBoxItem Content="HH:mm"/><ComboBoxItem Content="HH:mm:ss"/></ComboBox></StackPanel>
+                        <StackPanel x:Name="DateInspectorPanel"><TextBlock Text="DATE" FontWeight="Bold" Margin="0,0,0,8"/><TextBlock Text="Format"/><ComboBox x:Name="DateFormatBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,8"><ComboBoxItem Content="dd.MM.yyyy"/><ComboBoxItem Content="d MMMM yyyy"/></ComboBox><TextBlock Text="Culture"/><ComboBox x:Name="DateCultureBox" IsEditable="True" SelectionChanged="WidgetCombo_Changed" LostKeyboardFocus="WidgetCombo_Changed" Margin="0,3,0,8"><ComboBoxItem Content="ru-RU"/><ComboBoxItem Content="uk-UA"/><ComboBoxItem Content="en-US"/></ComboBox></StackPanel>
+                        <StackPanel x:Name="TextStyleInspectorPanel">
+                            <TextBlock Text="Font"/><TextBox x:Name="FontFamilyBox" Tag="FontFamily" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
+                            <TextBlock Text="Font Size"/><TextBox x:Name="FontSizeBox" Tag="FontSize" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
+                            <TextBlock Text="Color (#RRGGBB or #AARRGGBB)"/><TextBox x:Name="TextColorBox" Tag="TextColor" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
+                            <TextBlock Text="Alignment"/><ComboBox x:Name="TextAlignmentBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,14"><ComboBoxItem Content="Left"/><ComboBoxItem Content="Center"/><ComboBoxItem Content="Right"/></ComboBox>
+                        </StackPanel>
                         <TextBlock Text="TRANSFORM" FontWeight="Bold" Margin="0,0,0,8"/>
                         <TextBlock Text="X"/><TextBox x:Name="Xbox" Tag="X" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>
                         <TextBlock Text="Y"/><TextBox x:Name="Ybox" Tag="Y" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>

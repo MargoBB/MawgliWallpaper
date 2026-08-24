@@ -1,8 +1,10 @@
-# Mawgli Wallpaper — Stage 3A scene objects
+# Mawgli Wallpaper — Stage 3B widget system
 
 The solution contains the original vertical slice (scene → image → `.mwp` save/load → Direct3D 11 rendering), the explicitly invoked safe wallpaper Runtime from Stage 2, and the Stage 3A object editor.
 
 Stage 3A treats an image as a scene object that references an imported asset. In the Editor use `Add Object → Image`; each object has its own stable ID, name, transform, size, opacity, z-order, and image component. The hierarchy and canvas support selection, dragging, renaming, deletion, duplication, ordering, undo, and redo. Projects with multiple objects round-trip through the same versioned `.mwp` format used by Runtime.
+
+Stage 3B extends the same component-based scene with `Add Object → Text`, `Clock`, and `Date`. Widgets share Transform, z-order, selection, duplication, undo/redo, serialization, Editor preview, and DirectX Runtime rendering with images. Clock and Date derive their values from local system time at render time; Date supports culture names such as `ru-RU`, `uk-UA`, and `en-US`. The project format remains version 2 and Stage 1/3A projects remain compatible.
 
 Stage 2 adds an explicitly invoked, reversible WorkerW wallpaper mode. It never changes display, DPI, taskbar, Explorer, personalization, registry, startup, or other Windows settings. Both startup flags default to `false`; no startup mechanism is implemented in this stage.
 
