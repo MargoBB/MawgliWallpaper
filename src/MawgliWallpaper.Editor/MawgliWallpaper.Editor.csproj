@@ -4,6 +4,7 @@
     <ProjectReference Include="..\MawgliWallpaper.Core\MawgliWallpaper.Core.csproj" />
     <ProjectReference Include="..\MawgliWallpaper.ProjectSystem\MawgliWallpaper.ProjectSystem.csproj" />
     <ProjectReference Include="..\MawgliWallpaper.Graphics\MawgliWallpaper.Graphics.csproj" />
+    <ProjectReference Include="..\MawgliWallpaper.Runtime\MawgliWallpaper.Runtime.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -12,6 +13,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
+
+  <Target Name="CopyRuntimeToEditorOutput" AfterTargets="Build">
+    <ItemGroup><RuntimeFiles Include="$(MSBuildProjectDirectory)\..\MawgliWallpaper.Runtime\bin\$(Configuration)\net8.0-windows\*" /></ItemGroup>
+    <Copy SourceFiles="@(RuntimeFiles)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

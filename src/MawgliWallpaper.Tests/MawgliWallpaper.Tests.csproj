@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MawgliWallpaper.Core\MawgliWallpaper.Core.csproj" />
     <ProjectReference Include="..\MawgliWallpaper.ProjectSystem\MawgliWallpaper.ProjectSystem.csproj" />
+    <ProjectReference Include="..\MawgliWallpaper.Runtime\MawgliWallpaper.Runtime.csproj" />
   </ItemGroup>
 
 </Project>

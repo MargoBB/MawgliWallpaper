@@ -18,7 +18,8 @@ internal sealed class RenderWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         Load += (_, _) => { _renderer.Initialize(Handle, ClientSize.Width, ClientSize.Height); _timer.Start(); };
         Resize += (_, _) => _renderer.Resize(ClientSize.Width, ClientSize.Height);
-        _timer.Tick += (_, _) => _renderer.Render(_loaded.Project.Scene, _loaded.ResolveAsset);
+        _timer.Tick += (_, _) => _renderer.Render(_loaded.Project.Scene, _loaded.ResolveAsset,
+            new(_loaded.Project.Resolution.Width, _loaded.Project.Resolution.Height, ClientSize.Width, ClientSize.Height));
     }
 
     protected override void Dispose(bool disposing)

@@ -8,7 +8,6 @@ using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
 using static Vortice.Direct2D1.D2D1;
-using static Vortice.Direct3D11.D3D11;
 using static Vortice.DXGI.DXGI;
 
 namespace MawgliWallpaper.Graphics;
@@ -25,8 +24,7 @@ public sealed class DirectX11Renderer : IRenderer
 
     public void Initialize(nint windowHandle, int width, int height)
     {
-        D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport,
-            [Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0], out _device).CheckError();
+        _device = DirectX11DeviceManager.Acquire();
 
         using var dxgiDevice = _device!.QueryInterface<IDXGIDevice>();
         using var adapter = dxgiDevice.GetAdapter();
@@ -56,11 +54,17 @@ public sealed class DirectX11Renderer : IRenderer
         _context.Target = _target;
     }
 
-    public void Render(Scene scene, Func<string, string> resolveAsset)
+    public RenderStatistics Render(Scene scene, Func<string, string> resolveAsset, RenderOptions options)
     {
         var context = _context ?? throw new InvalidOperationException("Renderer is not initialized.");
         context.BeginDraw();
         context.Clear(new Color4(0.025f, 0.03f, 0.05f, 1));
+        var sx = options.TargetWidth / (float)Math.Max(1, options.ProjectWidth);
+        var sy = options.TargetHeight / (float)Math.Max(1, options.ProjectHeight);
+        var scale = options.Scaling == SceneScalingMode.Fill ? Math.Max(sx, sy) : Math.Min(sx, sy);
+        var offset = new System.Numerics.Vector2((options.TargetWidth - options.ProjectWidth * scale) / 2f, (options.TargetHeight - options.ProjectHeight * scale) / 2f);
+        var sceneTransform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(offset);
+        var drawCalls = 0;
         foreach (var item in scene.Objects.Where(x => x.Enabled))
         {
             var image = item.GetComponent<ImageComponent>();
@@ -72,12 +76,14 @@ public sealed class DirectX11Renderer : IRenderer
             var center = new System.Numerics.Vector2(t.Position.X + bitmap.Size.Width * t.Scale.X / 2,
                 t.Position.Y + bitmap.Size.Height * t.Scale.Y / 2);
             context.Transform = Matrix3x2.CreateScale(t.Scale.X, t.Scale.Y, new System.Numerics.Vector2(t.Position.X, t.Position.Y))
-                * Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center);
+                * Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center) * sceneTransform;
             context.DrawBitmap(bitmap, t.Opacity, Vortice.Direct2D1.BitmapInterpolationMode.Linear);
+            drawCalls++;
         }
         context.Transform = Matrix3x2.Identity;
         context.EndDraw();
-        _swapChain!.Present(1, PresentFlags.None);
+        _swapChain!.Present(options.VSync ? 1u : 0u, PresentFlags.None);
+        return new RenderStatistics(_images.Count, drawCalls);
     }
 
     private ID2D1Bitmap GetBitmap(string path)
@@ -112,6 +118,8 @@ public sealed class DirectX11Renderer : IRenderer
     {
         foreach (var image in _images.Values) image.Dispose();
         _target?.Dispose(); _context?.Dispose(); _d2dDevice?.Dispose(); _d2dFactory?.Dispose();
-        _swapChain?.Dispose(); _device?.Dispose();
+        _swapChain?.Dispose();
+        if (_device is not null) DirectX11DeviceManager.Release();
+        _device = null;
     }
 }

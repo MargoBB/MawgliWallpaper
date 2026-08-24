@@ -1,23 +1,20 @@
-using MawgliWallpaper.Graphics;
-using MawgliWallpaper.ProjectSystem;
-
 namespace MawgliWallpaper.Runtime;
 
 internal static class Program
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(nint value);
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
-        if (args.Length == 0 || !File.Exists(args[0]))
-        {
-            MessageBox.Show("Usage: MawgliWallpaper.Runtime.exe <project.mwp>", "Mawgli Wallpaper");
-            return;
-        }
-
+        RuntimeOptions options;
+        try { options = RuntimeOptions.Parse(args); }
+        catch (ArgumentException error) { MessageBox.Show(error.Message, "Mawgli Wallpaper"); return 2; }
+        if (options.Mode == RuntimeMode.None) { MessageBox.Show(RuntimeOptions.Usage, "Mawgli Wallpaper"); return 0; }
+        if (options.Mode == RuntimeMode.Shutdown) return RuntimeController.RequestShutdown();
+        // Per-monitor-v2 affects only this process's coordinate virtualization; it never changes the user's system DPI.
+        SetProcessDpiAwarenessContext(new nint(-4));
         ApplicationConfiguration.Initialize();
-        using var loaded = new ProjectArchive().Load(args[0]);
-        using var renderer = new DirectX11Renderer();
-        using var window = new RenderWindow(loaded, renderer);
-        Application.Run(window);
+        using var controller = new RuntimeController(options);
+        return controller.Run();
     }
 }

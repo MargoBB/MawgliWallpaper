@@ -9,7 +9,9 @@
     <DockPanel Background="#151821">
         <Border DockPanel.Dock="Top" Background="#202532" Padding="12"><StackPanel Orientation="Horizontal">
             <Button Content="New project" Click="New_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Add image" Click="AddImage_Click" Padding="14,7" Margin="0,0,8,0"/>
-            <Button Content="Save .mwp" Click="Save_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Load .mwp" Click="Load_Click" Padding="14,7"/>
+            <Button Content="Save .mwp" Click="Save_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Load .mwp" Click="Load_Click" Padding="14,7" Margin="0,0,14,0"/>
+            <ComboBox x:Name="MonitorSelector" Width="190" DisplayMemberPath="Label" SelectedIndex="0" Margin="0,0,8,0"/>
+            <Button Content="Apply Wallpaper" Click="Apply_Click" Padding="14,7" Margin="0,0,8,0"/><Button Content="Disable Wallpaper" Click="Disable_Click" Padding="14,7"/>
         </StackPanel></Border>
         <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Create or load a project."/></StatusBar>
         <Grid Margin="12"><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
