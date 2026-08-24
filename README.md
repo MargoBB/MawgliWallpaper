@@ -8,6 +8,8 @@ Stage 3B extends the same component-based scene with `Add Object → Text`, `Clo
 
 Text, Clock, and Date share one `TextStyle` model for font, size, color, alignment, bold, italic, and underline. Styles can be combined and render consistently in Editor and Runtime. Legacy Stage 3B projects with flat text-style fields are migrated during deserialization with Bold/Italic/Underline disabled. The Scene hierarchy supports drag-and-drop reordering with an insertion indicator; it changes only the scene/render Z-order and is recorded as one undoable action—no parenting is created.
 
+Canvas resize preserves aspect ratio by default. `Alt` resizes proportionally from the object center, `Ctrl` freely resizes the selected corner, and `Alt+Ctrl` freely resizes symmetrically around the center; modifiers are evaluated continuously during the gesture. Rotated objects resize in object-local coordinates. Mouse rotation has temporary 45-degree magnetic snap points with an escape threshold, while Inspector rotation remains exact. Each mouse gesture is one undoable action.
+
 Stage 2 adds an explicitly invoked, reversible WorkerW wallpaper mode. It never changes display, DPI, taskbar, Explorer, personalization, registry, startup, or other Windows settings. Both startup flags default to `false`; no startup mechanism is implemented in this stage.
 
 ## Build and test

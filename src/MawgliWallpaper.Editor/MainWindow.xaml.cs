@@ -218,7 +218,8 @@ public partial class MainWindow : Window
     }
     private void SceneCanvas_MouseMove(object sender, WpfMouseEventArgs e)
     {
-        if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return; var point = e.GetPosition(SceneCanvas); _transformTool.Update(new Vector2((float)point.X, (float)point.Y)); RefreshCanvas(); RefreshInspector(); e.Handled = true;
+        if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return; var point = e.GetPosition(SceneCanvas); var modifiers = TransformModifiers.None; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) modifiers |= TransformModifiers.Alt; if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) modifiers |= TransformModifiers.Control;
+        _transformTool.Update(new Vector2((float)point.X, (float)point.Y), modifiers); RefreshCanvas(); RefreshInspector(); e.Handled = true;
     }
     private void SceneCanvas_MouseUp(object sender, MouseButtonEventArgs e)
     {
@@ -245,7 +246,8 @@ public partial class MainWindow : Window
         SceneCanvas.Children.Add(new Line { X1 = top.X, Y1 = top.Y, X2 = rotation.X, Y2 = rotation.Y, Stroke = Brushes.Gold, StrokeThickness = 2, IsHitTestVisible = false });
         foreach (var (operation, point) in points)
         {
-            var handle = new Ellipse { Width = 14, Height = 14, Fill = operation == TransformOperation.Rotate ? Brushes.Orange : Brushes.White, Stroke = Brushes.Gold, StrokeThickness = 2, Tag = operation, Cursor = operation == TransformOperation.Rotate ? Cursors.Hand : Cursors.SizeNWSE };
+            var cursor = operation switch { TransformOperation.Rotate => Cursors.Hand, TransformOperation.TopRight or TransformOperation.BottomLeft => Cursors.SizeNESW, _ => Cursors.SizeNWSE };
+            var handle = new Ellipse { Width = 14, Height = 14, Fill = operation == TransformOperation.Rotate ? Brushes.Orange : Brushes.White, Stroke = Brushes.Gold, StrokeThickness = 2, Tag = operation, Cursor = cursor };
             handle.MouseLeftButtonDown += TransformHandle_MouseDown; Canvas.SetLeft(handle, point.X - 7); Canvas.SetTop(handle, point.Y - 7); SceneCanvas.Children.Add(handle);
         }
     }

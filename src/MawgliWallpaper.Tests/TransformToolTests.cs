@@ -35,10 +35,48 @@ public sealed class TransformToolTests
         {
             var editor = new SceneEditor(new Scene()); var item = create(editor); item.Transform.Position = new(10, 20); item.Transform.Size = new(100, 50); var tool = new TransformTool();
             tool.Begin(item, TransformOperation.BottomRight, new(110, 70)); tool.Update(new(140, 90)); tool.End();
-            Assert.Equal(new Vector2(130, 70), item.Transform.Size); Assert.Equal(new Vector2(10, 20), item.Transform.Position);
+            Assert.Equal(new Vector2(140, 70), item.Transform.Size); Assert.Equal(new Vector2(10, 20), item.Transform.Position);
             tool.Begin(item, TransformOperation.Rotate, new(75, 0)); tool.Update(new(150, 55)); tool.End();
             Assert.NotEqual(0, item.Transform.Rotation);
         }
+    }
+
+    [Fact]
+    public void ProportionalResizePreservesAspectRatioAndOppositeCorner()
+    {
+        var item = Item(new(0, 0), new(800, 600)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.BottomRight, new(800, 600)); tool.Update(new(1000, 600)); tool.End();
+        Assert.Equal(1000, item.Transform.Size.X, 3); Assert.Equal(750, item.Transform.Size.Y, 3); Assert.Equal(800f / 600, item.Transform.Size.X / item.Transform.Size.Y, 3); Assert.Equal(Vector2.Zero, item.Transform.Position);
+    }
+
+    [Fact]
+    public void AltResizeKeepsCenterAndControlAllowsFreeResize()
+    {
+        var item = Item(new(100, 100), new(800, 600)); var center = Center(item.Transform); var tool = new TransformTool();
+        tool.Begin(item, TransformOperation.BottomRight, new(900, 700)); tool.Update(new(1000, 775), TransformModifiers.Alt); tool.End(); Assert.Equal(center, Center(item.Transform)); Assert.Equal(1000, item.Transform.Size.X, 3); Assert.Equal(750, item.Transform.Size.Y, 3);
+        item = Item(new(100, 100), new(800, 600)); tool.Begin(item, TransformOperation.BottomRight, new(900, 700)); tool.Update(new(1100, 700), TransformModifiers.Control); tool.End(); Assert.Equal(new Vector2(1000, 600), item.Transform.Size); Assert.Equal(new Vector2(100, 100), item.Transform.Position);
+    }
+
+    [Fact]
+    public void AltControlResizesOppositeCornersAroundCenterAndModifiersAreLive()
+    {
+        var item = Item(new(100, 100), new(800, 600)); var center = Center(item.Transform); var tool = new TransformTool(); tool.Begin(item, TransformOperation.BottomRight, new(900, 700));
+        tool.Update(new(1000, 750), TransformModifiers.Alt | TransformModifiers.Control); Assert.Equal(center, Center(item.Transform)); Assert.Equal(new Vector2(1000, 700), item.Transform.Size);
+        tool.Update(new(1000, 750), TransformModifiers.None); tool.End(); Assert.Equal(new Vector2(100, 100), item.Transform.Position); Assert.Equal(800f / 600, item.Transform.Size.X / item.Transform.Size.Y, 3);
+    }
+
+    [Fact]
+    public void RotatedResizeKeepsOppositeCornerInObjectLocalCoordinates()
+    {
+        var item = Item(new(100, 100), new(200, 100)); item.Transform.Rotation = 30; var fixedBefore = WorldCorner(item.Transform, -1, -1); var dragged = WorldCorner(item.Transform, 1, 1); var tool = new TransformTool();
+        tool.Begin(item, TransformOperation.BottomRight, dragged); tool.Update(new(dragged.X + 80, dragged.Y + 40), TransformModifiers.Control); tool.End(); var fixedAfter = WorldCorner(item.Transform, -1, -1);
+        Assert.Equal(fixedBefore.X, fixedAfter.X, 3); Assert.Equal(fixedBefore.Y, fixedAfter.Y, 3); Assert.True(item.Transform.Size.X >= TransformTool.MinimumSize); Assert.True(item.Transform.Size.Y >= TransformTool.MinimumSize);
+    }
+
+    [Fact]
+    public void RotationSnapIsMagneticButAllowsFreeAnglesAndExit()
+    {
+        AssertRotation(89, 90); AssertRotation(91, 90); AssertRotation(80, 80);
+        var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(89)); Assert.Equal(90, item.Transform.Rotation, 3); tool.Update(PointAt(93)); Assert.Equal(93, item.Transform.Rotation, 2); tool.End();
     }
 
     [Fact]
@@ -62,4 +100,9 @@ public sealed class TransformToolTests
         yield return editor => editor.AddClock();
         yield return editor => editor.AddDate();
     }
+    private static GameObject Item(Vector2 position, Vector2 size) => new() { Transform = { Position = position, Size = size } };
+    private static Vector2 Center(Transform transform) => new(transform.Position.X + transform.Size.X / 2, transform.Position.Y + transform.Size.Y / 2);
+    private static Vector2 WorldCorner(Transform transform, float sx, float sy) { var center = Center(transform); var radians = transform.Rotation * MathF.PI / 180; var x = sx * transform.Size.X / 2; var y = sy * transform.Size.Y / 2; return new(center.X + x * MathF.Cos(radians) - y * MathF.Sin(radians), center.Y + x * MathF.Sin(radians) + y * MathF.Cos(radians)); }
+    private static Vector2 PointAt(float degrees) { var radians = degrees * MathF.PI / 180; return new(50 + 50 * MathF.Cos(radians), 50 + 50 * MathF.Sin(radians)); }
+    private static void AssertRotation(float input, float expected) { var item = Item(Vector2.Zero, new(100, 100)); var tool = new TransformTool(); tool.Begin(item, TransformOperation.Rotate, PointAt(0)); tool.Update(PointAt(input)); tool.End(); Assert.Equal(expected, item.Transform.Rotation, 2); }
 }
