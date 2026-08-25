@@ -29,6 +29,8 @@
   <ItemGroup>
     <Compile Include="..\MawgliWallpaper.Editor\ViewportScaleCalculator.cs" Link="Editor\ViewportScaleCalculator.cs" />
     <Compile Include="..\MawgliWallpaper.Editor\AssetInspectorFormatter.cs" Link="Editor\AssetInspectorFormatter.cs" />
+    <Compile Include="..\MawgliWallpaper.Editor\AssetTreeBuilder.cs" Link="Editor\AssetTreeBuilder.cs" />
+    <Compile Include="..\MawgliWallpaper.Editor\AssetSceneDropService.cs" Link="Editor\AssetSceneDropService.cs" />
   </ItemGroup>
 
 </Project>

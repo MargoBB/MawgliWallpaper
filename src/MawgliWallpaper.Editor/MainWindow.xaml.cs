@@ -57,6 +57,8 @@ public partial class MainWindow : Window
     private AssetDragPayload? _assetDragPayload;
     private string _assetFolderPath = "Assets";
     private Guid? _selectedAssetId;
+    private readonly HashSet<Guid> _expandedAssetFolders = [];
+    private WpfListBoxItem? _assetDropTarget;
     private readonly Dictionary<TransformOperation, Ellipse> _transformHandles = [];
     private Line? _rotationGuide;
     private TransformOperation _activeTransformOperation;
@@ -218,13 +220,11 @@ public partial class MainWindow : Window
     private void RefreshAssetBrowser()
     {
         if (!_assetFolderPath.Equals("Assets", StringComparison.OrdinalIgnoreCase) && !_project.AssetFolders.Any(x => x.RelativePath.Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase))) _assetFolderPath = "Assets";
-        var search = AssetSearchBox.Text.Trim(); var entries = new List<AssetBrowserEntry>();
-        if (search.Length == 0)
+        var search = AssetSearchBox.Text.Trim(); var entries = AssetTreeBuilder.Build(_project, _assetFolderPath, _expandedAssetFolders, search).Select(node =>
         {
-            entries.AddRange(_project.AssetFolders.Where(x => ParentAssetPath(x.RelativePath).Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForFolder(x)));
-            entries.AddRange(_project.Assets.Where(x => ParentAssetPath(x.RelativePath).Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForAsset(x, AssetThumbnail(x), string.Empty)));
-        }
-        else entries.AddRange(_assetManager.Search(_project, search).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForAsset(x, AssetThumbnail(x), ParentAssetPath(x.RelativePath)["Assets".Length..].Trim('/'))));
+            if (node.IsFolder) return AssetBrowserEntry.ForFolder(_project.AssetFolders.Single(x => x.Id == node.Id), node.Depth, node.HasChildren, node.IsExpanded);
+            var asset = _project.Assets.Single(x => x.Id == node.Id); var location = search.Length == 0 ? string.Empty : ParentAssetPath(asset.RelativePath)["Assets".Length..].Trim('/'); return AssetBrowserEntry.ForAsset(asset, AssetThumbnail(asset), node.Depth, location);
+        }).ToList();
         AssetList.ItemsSource = entries; if (_selectedAssetId is Guid id) AssetList.SelectedItem = entries.FirstOrDefault(x => x.Asset?.Id == id); RefreshBreadcrumb();
     }
     private void RefreshBreadcrumb() { AssetBreadcrumb.Children.Clear(); var parts = _assetFolderPath.Split('/'); var path = string.Empty; foreach (var part in parts) { path = path.Length == 0 ? part : $"{path}/{part}"; var target = path; var button = new System.Windows.Controls.Button { Content = part, Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(1) }; button.Click += (_, _) => { _assetFolderPath = target; AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); }; AssetBreadcrumb.Children.Add(button); if (part != parts[^1]) AssetBreadcrumb.Children.Add(new TextBlock { Text = "/", Margin = new Thickness(2), VerticalAlignment = VerticalAlignment.Center }); } }
@@ -232,13 +232,17 @@ public partial class MainWindow : Window
     private void AssetSearch_Changed(object sender, TextChangedEventArgs e) => RefreshAssetBrowser();
     private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserEntry { Asset: not null } entry) { _selectedAssetId = null; RefreshInspector(); return; } _selectedAssetId = entry.Asset.Id; _selectedId = null; HierarchyList.SelectedItem = null; UpdateSelectionVisuals(); RefreshInspector(); }
     private void AssetList_MouseDown(object sender, MouseButtonEventArgs e) { _assetDragStart = e.GetPosition(AssetList); _assetDragPayload = FindListItem(e.OriginalSource as DependencyObject)?.DataContext is AssetBrowserEntry entry ? new(entry.Asset?.Id ?? entry.Folder!.Id, entry.Folder is not null) : null; }
-    private void AssetList_MouseMove(object sender, WpfMouseEventArgs e) { if (e.LeftButton != MouseButtonState.Pressed || _assetDragPayload is not { } payload) return; var point = e.GetPosition(AssetList); if (Math.Abs(point.X - _assetDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _assetDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return; System.Windows.DragDrop.DoDragDrop(AssetList, payload, WpfDragDropEffects.Move); _assetDragPayload = null; }
+    private void AssetList_MouseMove(object sender, WpfMouseEventArgs e) { if (e.LeftButton != MouseButtonState.Pressed || _assetDragPayload is not { } payload) return; var point = e.GetPosition(AssetList); if (Math.Abs(point.X - _assetDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _assetDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return; System.Windows.DragDrop.DoDragDrop(AssetList, payload, WpfDragDropEffects.Copy | WpfDragDropEffects.Move); _assetDragPayload = null; }
     private string DropFolder(WpfDragEventArgs e) => FindListItem(e.OriginalSource as DependencyObject)?.DataContext is AssetBrowserEntry { Folder: not null } entry ? entry.Folder.RelativePath : _assetFolderPath;
-    private void AssetList_DragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) || e.Data.GetDataPresent(typeof(AssetDragPayload)) ? WpfDragDropEffects.Move : WpfDragDropEffects.None; e.Handled = true; }
-    private void AssetList_Drop(object sender, WpfDragEventArgs e) { var target = DropFolder(e); if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths) foreach (var path in paths.Where(IsSupportedImage)) ImportImageAsset(path, target); else if (e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload payload) { var changed = payload.IsFolder ? _assetManager.MoveFolder(_project, payload.Id, target) : _assetManager.MoveAsset(_project, payload.Id, target); if (changed) { SetDirty(true); RefreshAssetBrowser(); } } e.Handled = true; }
+    private void AssetList_DragOver(object sender, WpfDragEventArgs e) { ClearAssetDropTarget(); var valid = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) || e.Data.GetDataPresent(typeof(AssetDragPayload)); if (valid && FindListItem(e.OriginalSource as DependencyObject) is { DataContext: AssetBrowserEntry { Folder: not null } } target) { _assetDropTarget = target; target.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(55, 76, 104)); } e.Effects = valid ? WpfDragDropEffects.Move : WpfDragDropEffects.None; e.Handled = true; }
+    private void AssetList_DragLeave(object sender, WpfDragEventArgs e) { if (!AssetList.IsMouseOver) ClearAssetDropTarget(); }
+    private void AssetList_Drop(object sender, WpfDragEventArgs e) { var target = DropFolder(e); ClearAssetDropTarget(); if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths) foreach (var path in paths.Where(IsSupportedImage)) ImportImageAsset(path, target); else if (e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload payload) { var changed = payload.IsFolder ? _assetManager.MoveFolder(_project, payload.Id, target) : _assetManager.MoveAsset(_project, payload.Id, target); if (changed) { SetDirty(true); RefreshAssetBrowser(); } } e.Handled = true; }
+    private void ClearAssetDropTarget() { if (_assetDropTarget is not null) { _assetDropTarget.ClearValue(BackgroundProperty); _assetDropTarget = null; } }
+    private void AssetFolderToggle_Click(object sender, RoutedEventArgs e) { if (sender is not System.Windows.Controls.Button { Tag: Guid id }) return; if (!_expandedAssetFolders.Add(id)) _expandedAssetFolders.Remove(id); RefreshAssetBrowser(); e.Handled = true; }
     private void SceneCanvas_AssetDragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload { IsFolder: false } payload && _project.Assets.Any(x => x.Id == payload.Id) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
-    private void SceneCanvas_AssetDrop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(typeof(AssetDragPayload)) is not AssetDragPayload { IsFolder: false } payload || _project.Assets.FirstOrDefault(x => x.Id == payload.Id) is not { Image: not null } asset) return; var point = e.GetPosition(SceneCanvas); var item = _sceneEditor.AddImage(asset.Id, asset.Name, new(asset.Image.Width, asset.Image.Height)); item.Transform.Position = new((float)point.X, (float)point.Y); _selectedAssetId = null; _selectedId = item.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; }
+    private void SceneCanvas_AssetDrop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(typeof(AssetDragPayload)) is not AssetDragPayload { IsFolder: false } payload || _project.Assets.FirstOrDefault(x => x.Id == payload.Id) is not { } asset) return; var point = e.GetPosition(SceneCanvas); var item = AssetSceneDropService.CreateImage(_sceneEditor, asset, new((float)point.X, (float)point.Y)); _selectedAssetId = null; _selectedId = item.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; }
     private void AssetList_DoubleClick(object sender, MouseButtonEventArgs e) { OpenSelectedAssetEntry(); }
+    private void AssetContextMenu_Opened(object sender, RoutedEventArgs e) { if (sender is not ContextMenu menu || AssetList.SelectedItem is not AssetBrowserEntry entry) return; foreach (var item in menu.Items.OfType<MenuItem>()) { var tag = item.Tag?.ToString(); item.Visibility = tag == "FolderOnly" && !entry.IsFolder || tag == "AssetOnly" && entry.IsFolder ? Visibility.Collapsed : Visibility.Visible; if (tag == "Open") item.Header = entry.IsFolder ? "Open" : "Preview"; } }
     private void OpenAssetEntry_Click(object sender, RoutedEventArgs e) => OpenSelectedAssetEntry();
     private void OpenSelectedAssetEntry() { if (AssetList.SelectedItem is not AssetBrowserEntry entry) return; if (entry.Folder is not null) { _assetFolderPath = entry.Folder.RelativePath; AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); return; } if (entry.Asset is null) return; if (AssetSearchBox.Text.Length > 0) { _assetFolderPath = ParentAssetPath(entry.Asset.RelativePath); AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); return; } if (_assetManager.TryResolve(_project, entry.Asset.Id, out var path)) new Window { Owner = this, Title = entry.Asset.Name, Width = 800, Height = 600, Background = Brushes.Black, Content = new System.Windows.Controls.Image { Source = LoadBitmapCached(path), Stretch = Stretch.Uniform } }.ShowDialog(); }
     private void NewAssetFolder_Click(object sender, RoutedEventArgs e) { var parent = AssetList.SelectedItem is AssetBrowserEntry { Folder: not null } entry ? entry.Folder.RelativePath : _assetFolderPath; var name = Prompt("New Folder", "New Folder"); if (name is null) return; try { _assetManager.CreateFolder(_project, parent, name); SetDirty(true); RefreshAssetBrowser(); } catch (InvalidDataException error) { MessageBox.Show(error.Message, "New Folder", MessageBoxButton.OK, MessageBoxImage.Warning); } }
@@ -267,6 +271,7 @@ public partial class MainWindow : Window
     }
     private void Hierarchy_DragOver(object sender, WpfDragEventArgs e)
     {
+        if (e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload { IsFolder: false } assetPayload && _project.Assets.Any(x => x.Id == assetPayload.Id)) { ClearDropIndicator(); e.Effects = WpfDragDropEffects.Copy; e.Handled = true; return; }
         if (!e.Data.GetDataPresent(typeof(Guid))) { e.Effects = WpfDragDropEffects.None; return; }
         var container = FindListItem(e.OriginalSource as DependencyObject); ClearDropIndicator();
         if (container is null) _dropInsertionIndex = _project.Scene.Objects.Count;
@@ -280,7 +285,8 @@ public partial class MainWindow : Window
     private void Hierarchy_DragLeave(object sender, WpfDragEventArgs e) { if (!HierarchyList.IsMouseOver) ClearDropIndicator(); }
     private void Hierarchy_Drop(object sender, WpfDragEventArgs e)
     {
-        ClearDropIndicator(); if (e.Data.GetData(typeof(Guid)) is not Guid id || !_sceneEditor.Reorder(id, _dropInsertionIndex)) return;
+        ClearDropIndicator(); if (e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload { IsFolder: false } payload && _project.Assets.FirstOrDefault(x => x.Id == payload.Id) is { } asset) { var created = AssetSceneDropService.CreateImage(_sceneEditor, asset); _selectedAssetId = null; _selectedId = created.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; return; }
+        if (e.Data.GetData(typeof(Guid)) is not Guid id || !_sceneEditor.Reorder(id, _dropInsertionIndex)) return;
         _selectedId = id; SetDirty(true); RefreshAll("Z-order changed"); e.Handled = true;
     }
     private void ClearDropIndicator() { if (_dropIndicator is not null) { _dropIndicator.BorderBrush = null; _dropIndicator.BorderThickness = new Thickness(0); _dropIndicator = null; } }
@@ -647,9 +653,9 @@ public partial class MainWindow : Window
     private static string RuntimePath() => Path.Combine(AppContext.BaseDirectory, "MawgliWallpaper.Runtime.exe");
     private sealed record MonitorChoice(string Label, string? DeviceName);
     private sealed record AssetDragPayload(Guid Id, bool IsFolder);
-    private sealed record AssetBrowserEntry(Asset? Asset, AssetFolder? Folder, BitmapSource? Thumbnail, string Icon, string Name, string Location)
+    private sealed record AssetBrowserEntry(Asset? Asset, AssetFolder? Folder, BitmapSource? Thumbnail, string Icon, string Name, string Location, double Indent, bool IsFolder, bool HasChildren, bool IsExpanded)
     {
-        public static AssetBrowserEntry ForFolder(AssetFolder folder) => new(null, folder, null, "📁", folder.Name, string.Empty);
-        public static AssetBrowserEntry ForAsset(Asset asset, BitmapSource? thumbnail, string location) => new(asset, null, thumbnail, string.Empty, asset.Name, location);
+        public static AssetBrowserEntry ForFolder(AssetFolder folder, int depth, bool hasChildren, bool isExpanded) => new(null, folder, null, "📁", folder.Name, string.Empty, depth * 16, true, hasChildren, isExpanded);
+        public static AssetBrowserEntry ForAsset(Asset asset, BitmapSource? thumbnail, int depth, string location) => new(asset, null, thumbnail, string.Empty, asset.Name, location, depth * 16, false, false, false);
     }
 }
