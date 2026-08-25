@@ -1,0 +1,18 @@
+Mawgli Wallpaper Editor — Keyboard Shortcuts
+
+Ctrl+N          New Project
+Ctrl+O          Open Project
+Ctrl+S          Save Project
+Ctrl+Shift+S    Save Project As
+Ctrl+Z          Undo
+Ctrl+Y          Redo
+Ctrl+D          Duplicate selected object
+Delete          Delete selected object (when a text field is not active)
+F3              Toggle Editor drag performance overlay
+Ctrl+0          Reset Editor viewport zoom to 100%
+
+Transform modifiers
+
+Alt while resizing          Resize from the object center
+Ctrl while resizing         Preserve aspect ratio
+Alt+Ctrl while resizing     Resize from center and preserve aspect ratio

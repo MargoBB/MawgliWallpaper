@@ -1,0 +1,22 @@
+Mawgli Wallpaper Editor — User Guide
+
+Projects
+
+Use File > New Project to create a scene. Open and save .mwp projects through the File menu. Save Project As creates a new project file without changing the scene model.
+
+Objects
+
+Use Edit > Add Object to add an Image, Text, Clock, or Date object. Select objects in the Scene hierarchy or directly on the Canvas. Delete and Duplicate use the currently selected object.
+
+Layers
+
+The Scene panel order is the render order. Use Move Up and Move Down, or drag an item in the hierarchy, to change its Z-order. This does not create parent/child relationships.
+
+Transform
+
+Drag a selected object to move it. Use corner handles to resize it and the orange handle to rotate it. Transform values can also be edited in the Inspector. Alt resizes from the center; Ctrl preserves aspect ratio.
+
+Wallpaper preview
+
+Choose All Monitors or a specific monitor, then use Apply Wallpaper. Disable Wallpaper stops the currently applied wallpaper runtime.
+

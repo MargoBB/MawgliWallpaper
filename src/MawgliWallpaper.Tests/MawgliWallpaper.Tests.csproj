@@ -26,4 +26,8 @@
     <ProjectReference Include="..\MawgliWallpaper.Runtime\MawgliWallpaper.Runtime.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\MawgliWallpaper.Editor\ViewportScaleCalculator.cs" Link="Editor\ViewportScaleCalculator.cs" />
+  </ItemGroup>
+
 </Project>

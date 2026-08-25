@@ -22,6 +22,13 @@ public sealed class SceneEditor
         return created!;
     }
 
+    public GameObject AddImage(Guid assetId, string preferredName, Vector2 size)
+    {
+        GameObject? created = null;
+        Change(() => { created = new GameObject { Name = UniqueName(preferredName), Transform = { Size = size } }; created.Components.Add(new ImageComponent { AssetId = assetId }); Scene.Objects.Add(created); });
+        return created!;
+    }
+
     public GameObject AddText() => AddWidget("Text", WithBlack(new TextComponent()), new Vector2(420, 100));
     public GameObject AddClock() => AddWidget("Clock", WithBlack(new ClockComponent()), new Vector2(300, 90));
     public GameObject AddDate() => AddWidget("Date", WithBlack(new DateComponent()), new Vector2(420, 80));
@@ -48,8 +55,8 @@ public sealed class SceneEditor
         var item = Find(id); if (item is null || SameTransform(item.Transform, transform)) return false; CopyTransform(transform, item.Transform); return true;
     });
 
-    public bool MoveUp(Guid id) => Move(id, 1);
-    public bool MoveDown(Guid id) => Move(id, -1);
+    public bool MoveUp(Guid id) => Move(id, -1);
+    public bool MoveDown(Guid id) => Move(id, 1);
     public bool Reorder(Guid id, int insertionIndex) => ChangeIf(() =>
     {
         var oldIndex = IndexOf(id); if (oldIndex < 0) return false;
@@ -116,7 +123,7 @@ public sealed class SceneEditor
         CopyTransform(source.Transform, clone.Transform);
         foreach (var component in source.Components) clone.Components.Add(component switch
         {
-            ImageComponent image => new ImageComponent { Enabled = image.Enabled, AssetPath = image.AssetPath },
+            ImageComponent image => new ImageComponent { Enabled = image.Enabled, AssetId = image.AssetId, AssetPath = image.AssetPath },
             TextComponent text => new TextComponent { Enabled = text.Enabled, Content = text.Content, Style = CloneStyle(text.Style) },
             ClockComponent clock => new ClockComponent { Enabled = clock.Enabled, Format = clock.Format, Style = CloneStyle(clock.Style) },
             DateComponent date => new DateComponent { Enabled = date.Enabled, Format = date.Format, Culture = date.Culture, Style = CloneStyle(date.Style) },

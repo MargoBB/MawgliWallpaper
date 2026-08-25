@@ -22,9 +22,9 @@ public sealed class ProjectArchiveTests
         {
             var source = Path.Combine(root, "pixel.png"); File.WriteAllBytes(source, [137, 80, 78, 71]);
             var path = Path.Combine(root, "sample.mwp"); var store = new ProjectArchive(); var project = store.CreateProject("Test", 800, 600); store.AddImage(project, source); store.Save(project, path);
-            using var loaded = store.Load(path); var image = loaded.Project.Scene.Objects.Single().GetComponent<ImageComponent>()!;
-            Assert.Equal(WallpaperProject.CurrentVersion, loaded.Project.Version); Assert.Equal("Test", loaded.Project.Name); Assert.True(File.Exists(loaded.ResolveAsset(image.AssetPath)));
-            using var zip = ZipFile.OpenRead(path); Assert.Contains(zip.Entries, x => x.FullName == "project.json"); Assert.Contains(zip.Entries, x => x.FullName == image.AssetPath);
+            using var loaded = store.Load(path); var image = loaded.Project.Scene.Objects.Single().GetComponent<ImageComponent>()!; var asset = loaded.Project.Assets.Single(x => x.Id == image.AssetId);
+            Assert.Equal(WallpaperProject.CurrentVersion, loaded.Project.Version); Assert.Equal("Test", loaded.Project.Name); Assert.True(File.Exists(loaded.ResolveAsset(image.AssetId.ToString())));
+            using var zip = ZipFile.OpenRead(path); Assert.Contains(zip.Entries, x => x.FullName == "project.json"); Assert.Contains(zip.Entries, x => x.FullName == asset.RelativePath);
         }
         finally { Directory.Delete(root, true); }
     }

@@ -79,7 +79,7 @@ public sealed class DirectX11Renderer : IRenderer
             context.Transform = Matrix3x2.CreateRotation(t.Rotation * MathF.PI / 180f, center) * sceneTransform;
             if (image is { Enabled: true })
             {
-                var path = resolveAsset(image.AssetPath);
+                var path = resolveAsset(image.AssetId != Guid.Empty ? image.AssetId.ToString() : image.AssetPath);
                 if (File.Exists(path))
                 {
                     var bitmap = GetBitmap(path);

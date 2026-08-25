@@ -2,30 +2,102 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Mawgli Wallpaper Editor" Width="1400" Height="820" MinWidth="1050" MinHeight="650"
-        PreviewKeyDown="Window_KeyDown" Closing="Window_Closing">
+        PreviewKeyDown="Window_KeyDown" PreviewKeyUp="Window_KeyUp" Closing="Window_Closing">
     <Window.Resources>
         <Style x:Key="ToolbarButton" TargetType="Button"><Setter Property="Padding" Value="10,6"/><Setter Property="Margin" Value="3"/></Style>
+        <Style x:Key="TopMenuItem" TargetType="MenuItem"><Setter Property="Foreground" Value="White"/><Setter Property="Padding" Value="10,7"/></Style>
+        <Style x:Key="PopupMenuItem" TargetType="MenuItem"><Setter Property="Foreground" Value="#202020"/><Setter Property="Padding" Value="8,6"/></Style>
+        <Style x:Key="SceneLayerButton" TargetType="Button"><Setter Property="Padding" Value="8,5"/><Setter Property="Margin" Value="2"/><Setter Property="MinWidth" Value="92"/></Style>
     </Window.Resources>
     <DockPanel Background="#151821">
-        <Border DockPanel.Dock="Top" Background="#202532" Padding="9">
-            <WrapPanel>
-                <Button Content="New" Click="New_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Open" Click="Load_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Save" Click="Save_Click" Style="{StaticResource ToolbarButton}"/>
-                <Separator Margin="5,0"/><Menu Background="Transparent" Foreground="White" VerticalAlignment="Center"><MenuItem Header="+ Add Object"><MenuItem Header="Image" Click="AddImage_Click"/><MenuItem Header="Text" Click="AddText_Click"/><MenuItem Header="Clock" Click="AddClock_Click"/><MenuItem Header="Date" Click="AddDate_Click"/></MenuItem></Menu>
-                <Button Content="Delete" Click="Delete_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Duplicate" Click="Duplicate_Click" Style="{StaticResource ToolbarButton}"/>
-                <Button Content="↑ Up" Click="Up_Click" Style="{StaticResource ToolbarButton}"/><Button Content="↓ Down" Click="Down_Click" Style="{StaticResource ToolbarButton}"/>
-                <Button x:Name="UndoButton" Content="Undo" Click="Undo_Click" Style="{StaticResource ToolbarButton}"/><Button x:Name="RedoButton" Content="Redo" Click="Redo_Click" Style="{StaticResource ToolbarButton}"/>
-                <Separator Margin="5,0"/><ComboBox x:Name="MonitorSelector" Width="180" DisplayMemberPath="Label" SelectedIndex="0" Margin="4"/>
-                <Button Content="Apply Wallpaper" Click="Apply_Click" Style="{StaticResource ToolbarButton}"/><Button Content="Disable Wallpaper" Click="Disable_Click" Style="{StaticResource ToolbarButton}"/>
-            </WrapPanel>
+        <Border DockPanel.Dock="Top" Background="#202532" Padding="7">
+            <DockPanel LastChildFill="False">
+                <Menu DockPanel.Dock="Left" Background="Transparent" VerticalAlignment="Center">
+                    <MenuItem Header="File" Style="{StaticResource TopMenuItem}">
+                        <MenuItem Header="New Project" InputGestureText="Ctrl+N" Click="New_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="Open Project..." InputGestureText="Ctrl+O" Click="Load_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="Save Project" InputGestureText="Ctrl+S" Click="Save_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="Save Project As..." InputGestureText="Ctrl+Shift+S" Click="SaveAs_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="Close Project" Click="CloseProject_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <Separator/>
+                        <MenuItem Header="Exit" Click="Exit_Click" Style="{StaticResource PopupMenuItem}"/>
+                    </MenuItem>
+                    <MenuItem Header="Edit" Style="{StaticResource TopMenuItem}">
+                        <MenuItem x:Name="UndoMenuItem" Header="Undo" InputGestureText="Ctrl+Z" Click="Undo_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem x:Name="RedoMenuItem" Header="Redo" InputGestureText="Ctrl+Y" Click="Redo_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <Separator/>
+                        <MenuItem Header="Add Object" Style="{StaticResource PopupMenuItem}">
+                            <MenuItem Header="Image" Click="AddImage_Click" Style="{StaticResource PopupMenuItem}"/>
+                            <MenuItem Header="Text" Click="AddText_Click" Style="{StaticResource PopupMenuItem}"/>
+                            <MenuItem Header="Clock" Click="AddClock_Click" Style="{StaticResource PopupMenuItem}"/>
+                            <MenuItem Header="Date" Click="AddDate_Click" Style="{StaticResource PopupMenuItem}"/>
+                        </MenuItem>
+                        <MenuItem Header="Delete" InputGestureText="Delete" Click="Delete_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="Duplicate" InputGestureText="Ctrl+D" Click="Duplicate_Click" Style="{StaticResource PopupMenuItem}"/>
+                    </MenuItem>
+                    <MenuItem Header="Help" Style="{StaticResource TopMenuItem}">
+                        <MenuItem Header="Keyboard Shortcuts" Click="KeyboardShortcuts_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <MenuItem Header="User Guide" Click="UserGuide_Click" Style="{StaticResource PopupMenuItem}"/>
+                        <Separator/>
+                        <MenuItem Header="About Mawgli Wallpaper" Click="About_Click" Style="{StaticResource PopupMenuItem}"/>
+                    </MenuItem>
+                </Menu>
+                <Separator DockPanel.Dock="Left" Margin="5,0"/>
+                <Button x:Name="UndoButton" DockPanel.Dock="Left" Content="Undo" Click="Undo_Click" Style="{StaticResource ToolbarButton}"/>
+                <Button x:Name="RedoButton" DockPanel.Dock="Left" Content="Redo" Click="Redo_Click" Style="{StaticResource ToolbarButton}"/>
+                <Separator DockPanel.Dock="Left" Margin="5,0"/>
+                <ComboBox x:Name="MonitorSelector" DockPanel.Dock="Left" Width="180" DisplayMemberPath="Label" SelectedIndex="0" Margin="4"/>
+                <Button DockPanel.Dock="Left" Content="Apply Wallpaper" Click="Apply_Click" Style="{StaticResource ToolbarButton}"/>
+                <Button DockPanel.Dock="Left" Content="Disable Wallpaper" Click="Disable_Click" Style="{StaticResource ToolbarButton}"/>
+            </DockPanel>
         </Border>
         <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Ready"/><Separator/><TextBlock x:Name="DirtyText"/></StatusBar>
         <Grid Margin="10"><Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
-            <GroupBox Header="SCENE" Foreground="White" Margin="0,0,10,0">
-                <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged" AllowDrop="True" PreviewMouseLeftButtonDown="Hierarchy_MouseDown" PreviewMouseMove="Hierarchy_MouseMove" DragOver="Hierarchy_DragOver" DragLeave="Hierarchy_DragLeave" Drop="Hierarchy_Drop"/>
-            </GroupBox>
-            <Border Grid.Column="1" Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
-                <Viewbox Stretch="Uniform"><Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp"/></Viewbox>
-            </Border>
+            <Grid Margin="0,0,10,0">
+                <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+                <GroupBox Header="SCENE" Foreground="White" Margin="0,0,0,6">
+                    <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="#1B1F2A" Padding="4" BorderBrush="#343B4C" BorderThickness="0,0,0,1">
+                        <UniformGrid Columns="2">
+                            <Button x:Name="MoveUpButton" Content="↑ Move Up" Click="Up_Click" Style="{StaticResource SceneLayerButton}"/>
+                            <Button x:Name="MoveDownButton" Content="↓ Move Down" Click="Down_Click" Style="{StaticResource SceneLayerButton}"/>
+                        </UniformGrid>
+                    </Border>
+                        <ListBox x:Name="HierarchyList" Background="#202532" Foreground="White" BorderThickness="0" DisplayMemberPath="DisplayName" SelectionChanged="Hierarchy_SelectionChanged" AllowDrop="True" PreviewMouseLeftButtonDown="Hierarchy_MouseDown" PreviewMouseMove="Hierarchy_MouseMove" DragOver="Hierarchy_DragOver" DragLeave="Hierarchy_DragLeave" Drop="Hierarchy_Drop"/>
+                    </DockPanel>
+                </GroupBox>
+                <GroupBox Grid.Row="1" Header="ASSETS" Foreground="White">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Top" Content="Import Image..." Click="ImportAsset_Click" Padding="7" Margin="3"/>
+                        <TextBox x:Name="AssetSearchBox" DockPanel.Dock="Top" Margin="3" Padding="5" TextChanged="AssetSearch_Changed" ToolTip="Search assets"/>
+                        <TextBlock x:Name="AssetDetailsText" DockPanel.Dock="Bottom" Margin="5" Foreground="#B8C0D0" TextWrapping="Wrap"/>
+                        <ListBox x:Name="AssetList" Background="#202532" Foreground="White" BorderThickness="0" AllowDrop="True" SelectionChanged="AssetList_SelectionChanged" PreviewMouseLeftButtonDown="AssetList_MouseDown" PreviewMouseMove="AssetList_MouseMove" MouseDoubleClick="AssetList_DoubleClick" DragOver="AssetList_DragOver" Drop="AssetList_Drop">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="3"><Border Width="52" Height="40" Background="#11151E" Margin="0,0,8,0"><Image Source="{Binding Thumbnail}" Stretch="Uniform"/></Border><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Asset.Name}"/><TextBlock Text="{Binding Asset.Type}" Foreground="#8D95A8" FontSize="11"/></StackPanel></StackPanel></DataTemplate></ListBox.ItemTemplate>
+                            <ListBox.ContextMenu><ContextMenu Background="White"><MenuItem Header="Import..." Click="ImportAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Rename" Click="RenameAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Delete" Click="DeleteAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Reveal in Explorer" Click="RevealAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Properties" Click="AssetProperties_Click" Style="{StaticResource PopupMenuItem}"/></ContextMenu></ListBox.ContextMenu>
+                        </ListBox>
+                    </DockPanel>
+                </GroupBox>
+            </Grid>
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
+                    <Grid x:Name="PreviewViewport" Background="Transparent" ClipToBounds="True" PreviewMouseWheel="PreviewViewport_MouseWheel" PreviewMouseDown="PreviewViewport_MouseDown" PreviewMouseMove="PreviewViewport_MouseMove" PreviewMouseUp="PreviewViewport_MouseUp" SizeChanged="PreviewViewport_SizeChanged">
+                        <Grid x:Name="ViewportContentHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Grid.RenderTransform><TranslateTransform x:Name="ViewportPanTransform"/></Grid.RenderTransform>
+                            <Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" HorizontalAlignment="Center" VerticalAlignment="Center" AllowDrop="True" DragOver="SceneCanvas_AssetDragOver" Drop="SceneCanvas_AssetDrop" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp">
+                                <Canvas.LayoutTransform><ScaleTransform x:Name="ViewportZoomTransform" ScaleX="1" ScaleY="1"/></Canvas.LayoutTransform>
+                            </Canvas>
+                        </Grid>
+                    </Grid>
+                </Border>
+                <Border Grid.Row="1" Background="#1B1F2A" BorderBrush="#343B4C" BorderThickness="1,0,1,1" Padding="5">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Content="−" Width="30" Height="26" Click="ZoomOut_Click" ToolTip="Zoom out"/>
+                        <TextBox x:Name="ZoomBox" Width="58" Height="26" Margin="6,0" Text="100%" TextAlignment="Center" VerticalContentAlignment="Center" LostKeyboardFocus="ZoomBox_Commit" KeyDown="ZoomBox_KeyDown"/>
+                        <Button Content="+" Width="30" Height="26" Click="ZoomIn_Click" ToolTip="Zoom in"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
             <Border x:Name="PerformanceOverlay" Grid.Column="1" Panel.ZIndex="100" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Padding="10" Background="#DD11151E" BorderBrush="#FFD54A" BorderThickness="1" IsHitTestVisible="False"><TextBlock x:Name="PerformanceText" Foreground="White" FontFamily="Consolas" FontSize="12"/></Border>
             <GroupBox Grid.Column="2" Header="INSPECTOR" Foreground="White" Margin="10,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="10">

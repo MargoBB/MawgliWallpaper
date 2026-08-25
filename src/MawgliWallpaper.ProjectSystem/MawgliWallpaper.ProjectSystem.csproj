@@ -2,12 +2,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MawgliWallpaper.Core\MawgliWallpaper.Core.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
   </ItemGroup>
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <UseSystemDrawing>true</UseSystemDrawing>
   </PropertyGroup>
 
 </Project>

@@ -38,12 +38,18 @@ public sealed class SceneEditorTests
     }
 
     [Fact]
-    public void ZOrder_UsesCollectionOrderAndIsUndoable()
+    public void MoveUpAndDown_FollowVisualListDirectionAndAreUndoable()
     {
         var editor = ThreeObjects(); var b = editor.Scene.Objects[1];
-        Assert.True(editor.MoveUp(b.Id)); Assert.Equal(["A", "C", "B"], editor.Scene.Objects.Select(x => x.Name));
+        Assert.True(editor.MoveUp(b.Id)); Assert.Equal(["B", "A", "C"], editor.Scene.Objects.Select(x => x.Name));
+        Assert.Equal(b.Id, editor.Scene.Objects[0].Id);
+        Assert.False(editor.MoveUp(b.Id));
+        Assert.True(editor.Undo()); Assert.Equal(["A", "B", "C"], editor.Scene.Objects.Select(x => x.Name));
+        Assert.True(editor.Redo()); Assert.Equal(["B", "A", "C"], editor.Scene.Objects.Select(x => x.Name));
         Assert.True(editor.MoveDown(b.Id)); Assert.Equal(["A", "B", "C"], editor.Scene.Objects.Select(x => x.Name));
-        Assert.True(editor.Undo()); Assert.Equal(["A", "C", "B"], editor.Scene.Objects.Select(x => x.Name));
+        Assert.True(editor.MoveDown(b.Id)); Assert.Equal(["A", "C", "B"], editor.Scene.Objects.Select(x => x.Name));
+        Assert.Equal(b.Id, editor.Scene.Objects[2].Id);
+        Assert.False(editor.MoveDown(b.Id));
     }
 
     [Fact]
@@ -70,7 +76,7 @@ public sealed class SceneEditorTests
             var asset = Path.Combine(root, "image.png"); File.WriteAllBytes(asset, [137, 80, 78, 71]); var archive = new ProjectArchive(); var project = archive.CreateProject("Scene");
             var assetPath = archive.ImportAsset(project, asset); var editor = new SceneEditor(project.Scene);
             var a = editor.AddImage(assetPath, "Background", new(1920, 1080)); var b = editor.AddImage(assetPath, "Character", new(500, 400)); var c = editor.AddImage(assetPath, "Moon", new(200, 200));
-            editor.SetTransform(b.Id, new Transform { Position = new(420, 180), Size = new(500, 400), Rotation = 5, Opacity = .9f }); editor.MoveDown(c.Id);
+            editor.SetTransform(b.Id, new Transform { Position = new(420, 180), Size = new(500, 400), Rotation = 5, Opacity = .9f }); editor.MoveUp(c.Id);
             var path = Path.Combine(root, "scene.mwp"); archive.Save(project, path); using var loaded = archive.Load(path);
             Assert.Equal(WallpaperProject.CurrentVersion, loaded.Project.Version); Assert.Equal(3, loaded.Project.Scene.Objects.Count); Assert.Equal([a.Id, c.Id, b.Id], loaded.Project.Scene.Objects.Select(x => x.Id));
             var character = loaded.Project.Scene.Objects.Single(x => x.Id == b.Id); Assert.Equal(new Vector2(420, 180), character.Transform.Position); Assert.Equal(new Vector2(500, 400), character.Transform.Size); Assert.Equal(5, character.Transform.Rotation); Assert.Equal(.9f, character.Transform.Opacity);
@@ -86,7 +92,7 @@ public sealed class SceneEditorTests
         try
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create)) { var entry = zip.CreateEntry("project.json"); using var writer = new StreamWriter(entry.Open()); writer.Write("{\"version\":1,\"name\":\"Old\",\"resolution\":{\"width\":1920,\"height\":1080},\"scene\":{\"objects\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"name\":\"Image 1\",\"transform\":{},\"components\":[]}]}}"); }
-            using var loaded = new ProjectArchive().Load(path); Assert.Equal(2, loaded.Project.Version); Assert.Equal(new Vector2(1920, 1080), loaded.Project.Scene.Objects[0].Transform.Size);
+            using var loaded = new ProjectArchive().Load(path); Assert.Equal(WallpaperProject.CurrentVersion, loaded.Project.Version); Assert.Equal(new Vector2(1920, 1080), loaded.Project.Scene.Objects[0].Transform.Size);
         }
         finally { Directory.Delete(root, true); }
     }

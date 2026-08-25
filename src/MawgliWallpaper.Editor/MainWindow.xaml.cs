@@ -37,6 +37,7 @@ namespace MawgliWallpaper.Editor;
 public partial class MainWindow : Window
 {
     private readonly ProjectArchive _archive = new();
+    private readonly AssetManager _assetManager;
     private WallpaperProject _project;
     private SceneEditor _sceneEditor;
     private LoadedProject? _loaded;
@@ -50,16 +51,34 @@ public partial class MainWindow : Window
     private readonly TransformTool _transformTool = new();
     private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<Guid, TextBlock> _widgetPreviews = [];
+    private readonly Dictionary<Guid, Border> _objectVisuals = [];
+    private readonly Dictionary<string, BitmapSource> _bitmapCache = new(StringComparer.OrdinalIgnoreCase);
+    private WpfPoint _assetDragStart;
+    private Guid? _assetDragId;
+    private readonly Dictionary<TransformOperation, Ellipse> _transformHandles = [];
+    private Line? _rotationGuide;
+    private TransformOperation _activeTransformOperation;
     private WpfPoint _hierarchyDragStart;
     private Guid? _hierarchyDragId;
     private WpfListBoxItem? _dropIndicator;
     private int _dropInsertionIndex;
     private readonly EditorDragProfiler _dragProfiler = new();
     private bool _profilingEnabled;
+    private const int MinimumZoom = 50;
+    private const int MaximumZoom = 250;
+    private const int ZoomStep = 10;
+    private int _viewportZoomPercent = 100;
+    private double _baseFitScale = 1;
+    private bool _panning;
+    private bool _spacePanActive;
+    private WpfPoint _panStart;
+    private double _panStartX;
+    private double _panStartY;
 
     public MainWindow()
     {
         InitializeComponent();
+        _assetManager = new AssetManager(_archive);
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene);
         var monitors = new List<MonitorChoice> { new("All Monitors", null) };
         monitors.AddRange(System.Windows.Forms.Screen.AllScreens.Select((screen, index) => new MonitorChoice($"Monitor {index}: {screen.DeviceName}", screen.DeviceName)));
@@ -69,19 +88,78 @@ public partial class MainWindow : Window
     }
 
     private GameObject? Selected => _selectedId is Guid id ? _project.Scene.Objects.FirstOrDefault(x => x.Id == id) : null;
+    private double ViewportActualScale => ViewportScaleCalculator.Actual(_baseFitScale, _viewportZoomPercent);
+
+    private void PreviewViewport_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var mouse = e.GetPosition(PreviewViewport); var sceneAnchor = e.GetPosition(SceneCanvas);
+        if (!ChangeViewportZoomByWheel(e.Delta)) { e.Handled = true; return; }
+        PreviewViewport.UpdateLayout(); var projected = SceneCanvas.TranslatePoint(sceneAnchor, PreviewViewport); ViewportPanTransform.X += mouse.X - projected.X; ViewportPanTransform.Y += mouse.Y - projected.Y; e.Handled = true;
+    }
+    private void PreviewViewport_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateBaseFitScale();
+    private void PreviewViewport_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Left && _spacePanActive)
+        {
+            BeginPan(e.GetPosition(PreviewViewport)); e.Handled = true; return;
+        }
+        if (e.ChangedButton == MouseButton.Left && ReferenceEquals(e.OriginalSource, PreviewViewport)) { ClearSelection(); e.Handled = true; }
+    }
+    private void PreviewViewport_MouseMove(object sender, WpfMouseEventArgs e) { if (_panning) { UpdatePan(e.GetPosition(PreviewViewport)); e.Handled = true; } }
+    private void PreviewViewport_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_panning || e.ChangedButton is not (MouseButton.Middle or MouseButton.Left)) return; EndPan(); e.Handled = true;
+    }
+    private void BeginPan(WpfPoint point)
+    {
+        _panning = true; _panStart = point; _panStartX = ViewportPanTransform.X; _panStartY = ViewportPanTransform.Y; PreviewViewport.Cursor = Cursors.SizeAll; PreviewViewport.CaptureMouse();
+    }
+    private void UpdatePan(WpfPoint point) { var pan = ViewportScaleCalculator.Pan(_panStartX, _panStartY, _panStart.X, _panStart.Y, point.X, point.Y); ViewportPanTransform.X = pan.X; ViewportPanTransform.Y = pan.Y; }
+    private void EndPan() { _panning = false; PreviewViewport.ReleaseMouseCapture(); PreviewViewport.Cursor = _spacePanActive ? Cursors.Hand : Cursors.Arrow; }
+    private bool ChangeViewportZoomByWheel(int delta) => SetViewportZoom(_viewportZoomPercent + (delta > 0 ? ZoomStep : -ZoomStep));
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => SetViewportZoom(_viewportZoomPercent + ZoomStep);
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => SetViewportZoom(_viewportZoomPercent - ZoomStep);
+    private void ZoomBox_KeyDown(object sender, WpfKeyEventArgs e) { if (e.Key == Key.Enter) { CommitZoomText(); Keyboard.ClearFocus(); e.Handled = true; } }
+    private void ZoomBox_Commit(object sender, RoutedEventArgs e) => CommitZoomText();
+    private void CommitZoomText()
+    {
+        var text = ZoomBox.Text.Trim().TrimEnd('%').Trim();
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) SetViewportZoom((int)Math.Round(value));
+        else ZoomBox.Text = $"{_viewportZoomPercent}%";
+    }
+    private bool SetViewportZoom(int percent)
+    {
+        var clamped = Math.Clamp(percent, MinimumZoom, MaximumZoom); ZoomBox.Text = $"{clamped}%"; if (clamped == _viewportZoomPercent) return false;
+        _viewportZoomPercent = clamped; ApplyViewportScale(); return true;
+    }
+    private void UpdateBaseFitScale()
+    {
+        var width = Math.Max(1, PreviewViewport.ActualWidth); var height = Math.Max(1, PreviewViewport.ActualHeight);
+        _baseFitScale = ViewportScaleCalculator.Fit(SceneCanvas.Width, SceneCanvas.Height, width, height); ApplyViewportScale();
+    }
+    private void ApplyViewportScale()
+    {
+        var scale = ViewportActualScale; ViewportZoomTransform.ScaleX = scale; ViewportZoomTransform.ScaleY = scale; UpdateSelectionVisuals();
+    }
 
     private void New_Click(object sender, RoutedEventArgs e)
     {
-        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _projectPath = null; _selectedId = null;
+        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null;
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene); SetDirty(false); RefreshAll("New scene");
     }
 
     private void AddImage_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Static Images|*.png;*.jpg;*.jpeg;*.bmp" }; if (dialog.ShowDialog() != true) return;
-        var bitmap = LoadBitmap(dialog.FileName); var asset = _archive.ImportAsset(_project, dialog.FileName); var name = FriendlyName(Path.GetFileNameWithoutExtension(dialog.FileName));
-        var item = _sceneEditor.AddImage(asset, name, new Vector2(bitmap.PixelWidth, bitmap.PixelHeight)); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added object: {item.Name}");
+        var asset = ImportImageAsset(dialog.FileName); if (asset is null) return; var item = _sceneEditor.AddImage(asset.Id, asset.Name, new Vector2(asset.Image!.Width, asset.Image.Height)); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added object: {item.Name}");
     }
+    private Asset? ImportImageAsset(string path)
+    {
+        var conflict = _project.Assets.Any(x => Path.GetFileName(x.RelativePath).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)); var action = AssetConflictAction.KeepBoth;
+        if (conflict) { var choice = MessageBox.Show("An asset with this file name already exists.\n\nYes: Replace\nNo: Keep Both\nCancel: Cancel", "Import Asset", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); action = choice switch { MessageBoxResult.Yes => AssetConflictAction.Replace, MessageBoxResult.No => AssetConflictAction.KeepBoth, _ => AssetConflictAction.Cancel }; }
+        var asset = _assetManager.ImportImage(_project, path, action); if (asset is not null) { _bitmapCache.Clear(); SetDirty(true); RefreshAssetBrowser(); StatusText.Text = $"Imported asset: {asset.Name}"; } return asset;
+    }
+    private void ImportAsset_Click(object sender, RoutedEventArgs e) { var dialog = new OpenFileDialog { Filter = "Image Assets|*.png;*.jpg;*.jpeg;*.bmp", Multiselect = true }; if (dialog.ShowDialog() != true) return; foreach (var path in dialog.FileNames) ImportImageAsset(path); }
     private void AddText_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddText());
     private void AddClock_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddClock());
     private void AddDate_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddDate());
@@ -111,24 +189,56 @@ public partial class MainWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e) => SaveProject();
     private bool SaveProject()
     {
-        if (_projectPath is null)
-        {
-            var dialog = new SaveFileDialog { Filter = "Mawgli Wallpaper Project|*.mwp", DefaultExt = ".mwp", FileName = _project.Name };
-            if (dialog.ShowDialog() != true) return false; _projectPath = dialog.FileName;
-        }
+        if (_projectPath is null) return SaveProjectAs();
         _archive.Save(_project, _projectPath); SetDirty(false); StatusText.Text = $"Saved: {_projectPath}"; return true;
     }
+    private void SaveAs_Click(object sender, RoutedEventArgs e) => SaveProjectAs();
+    private bool SaveProjectAs()
+    {
+        var dialog = new SaveFileDialog { Filter = "Mawgli Wallpaper Project|*.mwp", DefaultExt = ".mwp", FileName = _project.Name };
+        if (dialog.ShowDialog() != true) return false; _projectPath = dialog.FileName; return SaveProject();
+    }
+
+    private void CloseProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null;
+        _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene); SetDirty(false); RefreshAll("Project closed");
+    }
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
     private void Load_Click(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscard()) return; var dialog = new OpenFileDialog { Filter = "Mawgli Wallpaper Project|*.mwp" }; if (dialog.ShowDialog() != true) return;
-        var next = _archive.Load(dialog.FileName); _loaded?.Dispose(); _loaded = next; _project = next.Project; _sceneEditor = new(_project.Scene); _projectPath = dialog.FileName;
+        var next = _archive.Load(dialog.FileName); _loaded?.Dispose(); _bitmapCache.Clear(); _loaded = next; _project = next.Project; _sceneEditor = new(_project.Scene); _projectPath = dialog.FileName;
         _selectedId = _project.Scene.Objects.FirstOrDefault()?.Id; SetDirty(false); RefreshAll($"Loaded: {_project.Name}");
     }
 
+    private void RefreshAssetBrowser()
+    {
+        var search = AssetSearchBox.Text.Trim(); var selected = (AssetList.SelectedItem as AssetBrowserItem)?.Asset.Id;
+        AssetList.ItemsSource = _project.Assets.Where(x => search.Length == 0 || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).Select(x => new AssetBrowserItem(x, AssetThumbnail(x))).ToList();
+        if (selected is Guid id) AssetList.SelectedItem = ((IEnumerable<AssetBrowserItem>)AssetList.ItemsSource).FirstOrDefault(x => x.Asset.Id == id);
+    }
+    private BitmapSource? AssetThumbnail(Asset asset) { if (!_assetManager.TryResolve(_project, asset.Id, out var path)) return null; return LoadBitmapCached(path); }
+    private void AssetSearch_Changed(object sender, TextChangedEventArgs e) => RefreshAssetBrowser();
+    private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) { AssetDetailsText.Text = string.Empty; return; } var image = item.Asset.Image; AssetDetailsText.Text = $"{item.Asset.Name}\n{item.Asset.Type}  {image?.Width}×{image?.Height}  {image?.Format}\n{item.Asset.FileSize:N0} bytes  Alpha: {(image?.HasAlpha == true ? "Yes" : "No")}"; }
+    private void AssetList_MouseDown(object sender, MouseButtonEventArgs e) { _assetDragStart = e.GetPosition(AssetList); _assetDragId = (AssetList.SelectedItem as AssetBrowserItem)?.Asset.Id; }
+    private void AssetList_MouseMove(object sender, WpfMouseEventArgs e) { if (e.LeftButton != MouseButtonState.Pressed || _assetDragId is not Guid id) return; var point = e.GetPosition(AssetList); if (Math.Abs(point.X - _assetDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _assetDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return; System.Windows.DragDrop.DoDragDrop(AssetList, id, WpfDragDropEffects.Copy); _assetDragId = null; }
+    private void AssetList_DragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
+    private void AssetList_Drop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] paths) return; foreach (var path in paths.Where(IsSupportedImage)) ImportImageAsset(path); e.Handled = true; }
+    private void SceneCanvas_AssetDragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetData(typeof(Guid)) is Guid id && _project.Assets.Any(x => x.Id == id) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
+    private void SceneCanvas_AssetDrop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(typeof(Guid)) is not Guid id || _project.Assets.FirstOrDefault(x => x.Id == id) is not { Image: not null } asset) return; var point = e.GetPosition(SceneCanvas); var item = _sceneEditor.AddImage(asset.Id, asset.Name, new(asset.Image.Width, asset.Image.Height)); item.Transform.Position = new((float)point.X, (float)point.Y); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; }
+    private void AssetList_DoubleClick(object sender, MouseButtonEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item || !_assetManager.TryResolve(_project, item.Asset.Id, out var path)) return; var window = new Window { Owner = this, Title = item.Asset.Name, Width = 800, Height = 600, Background = Brushes.Black, Content = new System.Windows.Controls.Image { Source = LoadBitmapCached(path), Stretch = Stretch.Uniform } }; window.ShowDialog(); }
+    private void DeleteAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) return; var usages = _assetManager.UsageCount(_project, item.Asset.Id); if (MessageBox.Show(usages > 0 ? $"This asset is used by {usages} objects.\n\nDelete anyway?" : "Delete this asset?", "Delete Asset", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return; _assetManager.Delete(_project, item.Asset.Id); _bitmapCache.Clear(); SetDirty(true); RefreshAll("Asset deleted"); }
+    private void RenameAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) return; var name = Prompt("Rename Asset", item.Asset.Name); if (name is null || !_assetManager.Rename(_project, item.Asset.Id, name)) return; SetDirty(true); RefreshAssetBrowser(); }
+    private void RevealAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserItem item && _assetManager.TryResolve(_project, item.Asset.Id, out var path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
+    private void AssetProperties_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserItem item) MessageBox.Show(AssetDetailsText.Text + $"\nAssetId: {item.Asset.Id}\nPath: {item.Asset.RelativePath}", "Asset Properties", MessageBoxButton.OK, MessageBoxImage.Information); }
+    private static bool IsSupportedImage(string path) => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp";
+    private string? Prompt(string title, string value) { var box = new TextBox { Text = value, Margin = new Thickness(10) }; var ok = new System.Windows.Controls.Button { Content = "OK", IsDefault = true, Width = 80, Margin = new Thickness(5) }; var cancel = new System.Windows.Controls.Button { Content = "Cancel", IsCancel = true, Width = 80, Margin = new Thickness(5) }; var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right }; buttons.Children.Add(ok); buttons.Children.Add(cancel); var panel = new DockPanel(); DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons); panel.Children.Add(box); var dialog = new Window { Owner = this, Title = title, Width = 360, Height = 140, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Content = panel }; ok.Click += (_, _) => dialog.DialogResult = true; return dialog.ShowDialog() == true ? box.Text : null; }
+
     private void Hierarchy_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (HierarchyList.SelectedItem is not GameObject item || _selectedId == item.Id) return; _selectedId = item.Id; RefreshCanvas(); RefreshInspector(); StatusText.Text = $"Selected: {item.Name}";
+        if (HierarchyList.SelectedItem is not GameObject item || _selectedId == item.Id) { UpdateCommandStates(); return; } _selectedId = item.Id; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}";
     }
 
     private void Hierarchy_MouseDown(object sender, MouseButtonEventArgs e)
@@ -167,21 +277,31 @@ public partial class MainWindow : Window
         HierarchyList.ItemsSource = null; HierarchyList.ItemsSource = _project.Scene.Objects;
         if (_selectedId is Guid id) HierarchyList.SelectedItem = _project.Scene.Objects.FirstOrDefault(x => x.Id == id);
         SceneCanvas.Width = _project.Resolution.Width; SceneCanvas.Height = _project.Resolution.Height;
-        RefreshCanvas(); RefreshInspector(); UndoButton.IsEnabled = _sceneEditor.CanUndo; RedoButton.IsEnabled = _sceneEditor.CanRedo;
+        UpdateBaseFitScale(); RefreshCanvas(); RefreshInspector(); UpdateCommandStates();
+        RefreshAssetBrowser();
         if (status is not null) StatusText.Text = status; UpdateTitle();
+    }
+
+    private void UpdateCommandStates()
+    {
+        UndoButton.IsEnabled = UndoMenuItem.IsEnabled = _sceneEditor.CanUndo; RedoButton.IsEnabled = RedoMenuItem.IsEnabled = _sceneEditor.CanRedo;
+        var index = _selectedId is Guid id ? _project.Scene.Objects.FindIndex(item => item.Id == id) : -1;
+        MoveUpButton.IsEnabled = index > 0;
+        MoveDownButton.IsEnabled = index >= 0 && index < _project.Scene.Objects.Count - 1;
     }
 
     private void RefreshCanvas()
     {
-        SceneCanvas.Children.Clear(); _widgetPreviews.Clear();
+        SceneCanvas.Children.Clear(); _widgetPreviews.Clear(); _objectVisuals.Clear(); _transformHandles.Clear(); _rotationGuide = null;
         foreach (var item in _project.Scene.Objects.Where(x => x.Enabled))
         {
             FrameworkElement content;
             var imageComponent = item.GetComponent<ImageComponent>();
             if (imageComponent is { Enabled: true })
             {
-                if (_archive.TryResolveAsset(_project, imageComponent.AssetPath, out var path)) content = new System.Windows.Controls.Image { Source = LoadBitmap(path), Stretch = Stretch.Fill };
-                else content = new Border { Background = Brushes.DarkRed, Child = new TextBlock { Text = $"Missing Asset\n{imageComponent.AssetPath}", Foreground = Brushes.White, TextAlignment = System.Windows.TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                var reference = imageComponent.AssetId != Guid.Empty ? imageComponent.AssetId.ToString() : imageComponent.AssetPath;
+                if (_archive.TryResolveAsset(_project, reference, out var path)) content = new System.Windows.Controls.Image { Source = LoadBitmapCached(path), Stretch = Stretch.Fill };
+                else content = new Border { Background = Brushes.DarkRed, Child = new TextBlock { Text = "⚠ Missing\nAsset", Foreground = Brushes.White, TextAlignment = System.Windows.TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             }
             else if (TryCreateWidgetPreview(item, out var preview)) { content = preview; _widgetPreviews[item.Id] = preview; }
             else continue;
@@ -192,10 +312,10 @@ public partial class MainWindow : Window
                 RenderTransformOrigin = new WpfPoint(.5, .5), Tag = item.Id, Cursor = Cursors.SizeAll
             };
             var transforms = new TransformGroup(); transforms.Children.Add(new ScaleTransform(t.Scale.X, t.Scale.Y)); transforms.Children.Add(new RotateTransform(t.Rotation)); border.RenderTransform = transforms;
-            Canvas.SetLeft(border, t.Position.X); Canvas.SetTop(border, t.Position.Y); border.MouseLeftButtonDown += CanvasObject_MouseDown;
-            SceneCanvas.Children.Add(border);
+            Canvas.SetLeft(border, t.Position.X); Canvas.SetTop(border, t.Position.Y); border.MouseLeftButtonDown += CanvasObject_MouseDown; SceneCanvas.Children.Add(border); _objectVisuals[item.Id] = border;
+            if (_profilingEnabled) _dragProfiler.VisualCreated();
         }
-        if (Selected is { Enabled: true } selected) AddTransformHandles(selected);
+        CreateTransformHandles(); UpdateSelectionVisuals();
         if (_profilingEnabled) _dragProfiler.CanvasRebuilt();
     }
 
@@ -213,7 +333,7 @@ public partial class MainWindow : Window
     private void CanvasObject_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: Guid id } || _project.Scene.Objects.FirstOrDefault(x => x.Id == id) is not { } item) return;
-        _selectedId = id; BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); HierarchyList.SelectedItem = item; RefreshCanvas(); RefreshInspector(); StatusText.Text = $"Selected: {item.Name}"; e.Handled = true;
+        _selectedId = id; BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); HierarchyList.SelectedItem = item; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}"; e.Handled = true;
     }
     private void TransformHandle_MouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -221,7 +341,7 @@ public partial class MainWindow : Window
     }
     private void BeginTransform(GameObject item, TransformOperation operation, WpfPoint point)
     {
-        _dragging = true; _dragBefore = _sceneEditor.Capture(); _transformTool.Begin(item, operation, new Vector2((float)point.X, (float)point.Y)); SceneCanvas.CaptureMouse();
+        _dragging = true; _activeTransformOperation = operation; _dragBefore = _sceneEditor.Capture(); _transformTool.Begin(item, operation, new Vector2((float)point.X, (float)point.Y)); SceneCanvas.CaptureMouse();
     }
     private void SceneCanvas_MouseMove(object sender, WpfMouseEventArgs e)
     {
@@ -230,9 +350,9 @@ public partial class MainWindow : Window
     }
     private void ProcessTransformMove(Vector2 point, TransformModifiers modifiers)
     {
-        if (!_profilingEnabled) { _transformTool.Update(point, modifiers); RefreshCanvas(); RefreshInspector(); return; }
+        if (!_profilingEnabled) { _transformTool.Update(point, modifiers); UpdateSelectedVisual(); RefreshTransformInspector(); return; }
         var allocated = GC.GetAllocatedBytesForCurrentThread(); var total = Stopwatch.GetTimestamp(); var stage = total; _transformTool.Update(point, modifiers); var transform = Stopwatch.GetTimestamp() - stage;
-        stage = Stopwatch.GetTimestamp(); RefreshCanvas(); var canvas = Stopwatch.GetTimestamp() - stage; stage = Stopwatch.GetTimestamp(); RefreshInspector(); var inspector = Stopwatch.GetTimestamp() - stage;
+        stage = Stopwatch.GetTimestamp(); UpdateSelectedVisual(); var canvas = Stopwatch.GetTimestamp() - stage; stage = Stopwatch.GetTimestamp(); RefreshTransformInspector(); var inspector = Stopwatch.GetTimestamp() - stage;
         _dragProfiler.Record(Stopwatch.GetTimestamp() - total, transform, canvas, inspector, GC.GetAllocatedBytesForCurrentThread() - allocated);
     }
     private void SceneCanvas_MouseUp(object sender, MouseButtonEventArgs e)
@@ -242,11 +362,40 @@ public partial class MainWindow : Window
     }
     private void SceneCanvas_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource != SceneCanvas || _dragging) return; _selectedId = null; HierarchyList.SelectedItem = null; RefreshCanvas(); RefreshInspector(); StatusText.Text = "Selection cleared";
+        if (e.OriginalSource != SceneCanvas || _dragging) return; ClearSelection();
+    }
+    private void ClearSelection()
+    {
+        _selectedId = null; HierarchyList.SelectedItem = null; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = "Selection cleared";
     }
 
-    private void AddTransformHandles(GameObject item)
+    private void CreateTransformHandles()
     {
+        _rotationGuide = new Line { Stroke = Brushes.Gold, IsHitTestVisible = false, Visibility = Visibility.Collapsed }; SceneCanvas.Children.Add(_rotationGuide);
+        foreach (var operation in new[] { TransformOperation.TopLeft, TransformOperation.TopRight, TransformOperation.BottomLeft, TransformOperation.BottomRight, TransformOperation.Rotate })
+        {
+            var cursor = operation switch { TransformOperation.Rotate => Cursors.Hand, TransformOperation.TopRight or TransformOperation.BottomLeft => Cursors.SizeNESW, _ => Cursors.SizeNWSE };
+            var handle = new Ellipse { Fill = operation == TransformOperation.Rotate ? Brushes.Orange : Brushes.White, Stroke = Brushes.Gold, Tag = operation, Cursor = cursor, Visibility = Visibility.Collapsed };
+            handle.MouseLeftButtonDown += TransformHandle_MouseDown; _transformHandles[operation] = handle; SceneCanvas.Children.Add(handle);
+        }
+    }
+    private void UpdateSelectionVisuals()
+    {
+        foreach (var (id, visual) in _objectVisuals) { var selected = id == _selectedId; visual.BorderBrush = selected ? Brushes.Gold : Brushes.Transparent; visual.BorderThickness = selected ? new Thickness(3 / ViewportActualScale) : new Thickness(0); }
+        UpdateSelectionOverlay(Selected);
+    }
+    private void UpdateSelectedVisual()
+    {
+        if (Selected is not { } item || !_objectVisuals.TryGetValue(item.Id, out var visual)) return; var t = item.Transform;
+        visual.Width = Math.Max(1, t.Size.X); visual.Height = Math.Max(1, t.Size.Y); visual.Opacity = Math.Clamp(t.Opacity, 0, 1); Canvas.SetLeft(visual, t.Position.X); Canvas.SetTop(visual, t.Position.Y);
+        if (visual.RenderTransform is TransformGroup group && group.Children.Count == 2) { ((ScaleTransform)group.Children[0]).ScaleX = t.Scale.X; ((ScaleTransform)group.Children[0]).ScaleY = t.Scale.Y; ((RotateTransform)group.Children[1]).Angle = t.Rotation; }
+        UpdateSelectionOverlay(item);
+    }
+    private void UpdateSelectionOverlay(GameObject? item)
+    {
+        var visible = item is not null && _objectVisuals.ContainsKey(item.Id); if (_rotationGuide is not null) _rotationGuide.Visibility = visible ? Visibility.Visible : Visibility.Collapsed; foreach (var handle in _transformHandles.Values) handle.Visibility = visible ? Visibility.Visible : Visibility.Collapsed; if (!visible || item is null) return;
+        var handleSize = 14 / ViewportActualScale; var handleRadius = handleSize / 2; var stroke = 2 / ViewportActualScale; var rotationDistance = 35 / ViewportActualScale;
+        _rotationGuide!.StrokeThickness = stroke; foreach (var handle in _transformHandles.Values) { handle.Width = handleSize; handle.Height = handleSize; handle.StrokeThickness = stroke; }
         var t = item.Transform; var center = new Vector2(t.Position.X + t.Size.X / 2, t.Position.Y + t.Size.Y / 2);
         var points = new Dictionary<TransformOperation, Vector2>
         {
@@ -254,15 +403,13 @@ public partial class MainWindow : Window
             [TransformOperation.TopRight] = Rotate(new(t.Position.X + t.Size.X, t.Position.Y), center, t.Rotation),
             [TransformOperation.BottomLeft] = Rotate(new(t.Position.X, t.Position.Y + t.Size.Y), center, t.Rotation),
             [TransformOperation.BottomRight] = Rotate(new(t.Position.X + t.Size.X, t.Position.Y + t.Size.Y), center, t.Rotation),
-            [TransformOperation.Rotate] = Rotate(new(center.X, t.Position.Y - 35), center, t.Rotation)
+            [TransformOperation.Rotate] = Rotate(new(center.X, t.Position.Y - (float)rotationDistance), center, t.Rotation)
         };
         var top = Rotate(new(center.X, t.Position.Y), center, t.Rotation); var rotation = points[TransformOperation.Rotate];
-        SceneCanvas.Children.Add(new Line { X1 = top.X, Y1 = top.Y, X2 = rotation.X, Y2 = rotation.Y, Stroke = Brushes.Gold, StrokeThickness = 2, IsHitTestVisible = false });
+        _rotationGuide!.X1 = top.X; _rotationGuide.Y1 = top.Y; _rotationGuide.X2 = rotation.X; _rotationGuide.Y2 = rotation.Y;
         foreach (var (operation, point) in points)
         {
-            var cursor = operation switch { TransformOperation.Rotate => Cursors.Hand, TransformOperation.TopRight or TransformOperation.BottomLeft => Cursors.SizeNESW, _ => Cursors.SizeNWSE };
-            var handle = new Ellipse { Width = 14, Height = 14, Fill = operation == TransformOperation.Rotate ? Brushes.Orange : Brushes.White, Stroke = Brushes.Gold, StrokeThickness = 2, Tag = operation, Cursor = cursor };
-            handle.MouseLeftButtonDown += TransformHandle_MouseDown; Canvas.SetLeft(handle, point.X - 7); Canvas.SetTop(handle, point.Y - 7); SceneCanvas.Children.Add(handle);
+            var handle = _transformHandles[operation]; Canvas.SetLeft(handle, point.X - handleRadius); Canvas.SetTop(handle, point.Y - handleRadius);
         }
     }
     private static Vector2 Rotate(Vector2 point, Vector2 center, float degrees)
@@ -286,6 +433,14 @@ public partial class MainWindow : Window
             if (date is not null) { DateFormatBox.Text = date.Format; DateCultureBox.Text = date.Culture; }
             var style = WidgetStyle(item); if (style is not null) { FontFamilyBox.Text = style.FontFamily; FontSizeBox.Text = F(style.FontSize); TextColorBox.Text = ColorText(style.Color); TextAlignmentBox.Text = style.Alignment.ToString(); BoldBox.IsChecked = style.Bold; ItalicBox.IsChecked = style.Italic; UnderlineBox.IsChecked = style.Underline; }
         }
+        _updatingInspector = false;
+    }
+    private void RefreshTransformInspector()
+    {
+        if (Selected is not { } item) return; _updatingInspector = true;
+        if (_activeTransformOperation == TransformOperation.Move) { Xbox.Text = F(item.Transform.Position.X); Ybox.Text = F(item.Transform.Position.Y); }
+        else if (_activeTransformOperation == TransformOperation.Rotate) RotationBox.Text = F(item.Transform.Rotation);
+        else { Xbox.Text = F(item.Transform.Position.X); Ybox.Text = F(item.Transform.Position.Y); WidthBox.Text = F(item.Transform.Size.X); HeightBox.Text = F(item.Transform.Size.Y); }
         _updatingInspector = false;
     }
     private void Inspector_KeyDown(object sender, WpfKeyEventArgs e) { if (e.Key == Key.Enter) { Inspector_Commit(sender, e); Keyboard.ClearFocus(); e.Handled = true; } }
@@ -368,13 +523,34 @@ public partial class MainWindow : Window
 
     private void Window_KeyDown(object sender, WpfKeyEventArgs e)
     {
+        if (e.Key == Key.Space && !_dragging && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase) { _spacePanActive = true; if (!_panning) PreviewViewport.Cursor = Cursors.Hand; e.Handled = true; return; }
         if (e.Key == Key.F3) { _profilingEnabled = !_profilingEnabled; PerformanceOverlay.Visibility = _profilingEnabled ? Visibility.Visible : Visibility.Collapsed; if (_profilingEnabled) _dragProfiler.Reset(); e.Handled = true; return; }
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
-            if (e.Key == Key.Z) { Undo(); e.Handled = true; } else if (e.Key == Key.Y) { Redo(); e.Handled = true; }
-            else if (e.Key == Key.D) { Duplicate_Click(sender, e); e.Handled = true; } else if (e.Key == Key.S) { SaveProject(); e.Handled = true; }
+            if (e.Key == Key.D0 || e.Key == Key.NumPad0) { SetViewportZoom(100); e.Handled = true; }
+            else if (e.Key == Key.Z) { Undo(); e.Handled = true; } else if (e.Key == Key.Y) { Redo(); e.Handled = true; }
+            else if (e.Key == Key.D) { Duplicate_Click(sender, e); e.Handled = true; }
+            else if (e.Key == Key.N) { New_Click(sender, e); e.Handled = true; }
+            else if (e.Key == Key.O) { Load_Click(sender, e); e.Handled = true; }
+            else if (e.Key == Key.S && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { SaveProjectAs(); e.Handled = true; }
+            else if (e.Key == Key.S) { SaveProject(); e.Handled = true; }
         }
         else if (e.Key == Key.Delete && !(Keyboard.FocusedElement is TextBox)) { Delete_Click(sender, e); e.Handled = true; }
+    }
+    private void Window_KeyUp(object sender, WpfKeyEventArgs e) { if (e.Key == Key.Space) { _spacePanActive = false; if (!_panning) PreviewViewport.Cursor = Cursors.Arrow; e.Handled = true; } }
+
+    private void KeyboardShortcuts_Click(object sender, RoutedEventArgs e) => OpenHelpDocument("KeyboardShortcuts.txt");
+    private void UserGuide_Click(object sender, RoutedEventArgs e) => OpenHelpDocument("UserGuide.txt");
+    private void OpenHelpDocument(string fileName)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Help", fileName);
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (Exception exception) { MessageBox.Show($"Unable to open help document.\n\n{exception.Message}", "Mawgli Wallpaper", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+    private void About_Click(object sender, RoutedEventArgs e)
+    {
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+        MessageBox.Show($"Mawgli Wallpaper Editor\nVersion {version}\n\nCreate and preview interactive desktop wallpaper scenes.", "About Mawgli Wallpaper", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void Apply_Click(object sender, RoutedEventArgs e)
@@ -396,7 +572,7 @@ public partial class MainWindow : Window
     private void UpdatePerformanceOverlay()
     {
         if (!_profilingEnabled) return; var value = _dragProfiler.Snapshot();
-        PerformanceText.Text = $"EDITOR DRAG PROFILE (F3)\nMouseMove: {value.MouseMoveHz:F1} Hz ({value.MouseMoves})\nHandler: {value.AverageHandlerMs:F3} ms avg / {value.MaxHandlerMs:F3} max\nTransform: {value.AverageTransformMs:F4} ms\nCanvas + selection: {value.AverageCanvasMs:F3} ms\nInspector: {value.AverageInspectorMs:F3} ms\nAlloc: {value.AverageAllocatedBytes:N0} B/event\nGC: {value.Gen0Collections}/{value.Gen1Collections}/{value.Gen2Collections}\nCanvas rebuilds: {value.CanvasRebuilds}\nLayoutUpdated: {value.LayoutUpdates}\nWPF FPS/frame: {value.RenderFps:F1} / {value.AverageFrameIntervalMs:F2} ms\nDirectX Editor loop: none";
+        PerformanceText.Text = $"EDITOR DRAG PROFILE (F3)\nMouseMove: {value.MouseMoveHz:F1} Hz ({value.MouseMoves})\nHandler: {value.AverageHandlerMs:F3} ms avg / {value.MaxHandlerMs:F3} max\nTransform: {value.AverageTransformMs:F4} ms\nCanvas incremental: {value.AverageCanvasMs:F3} ms\nInspector: {value.AverageInspectorMs:F3} ms\nAlloc: {value.AverageAllocatedBytes:N0} B/event\nGC: {value.Gen0Collections}/{value.Gen1Collections}/{value.Gen2Collections}\nRebuilds/visuals/bitmaps: {value.CanvasRebuilds}/{value.VisualsCreated}/{value.BitmapLoads}\nLayoutUpdated: {value.LayoutUpdates}\nWPF FPS/frame: {value.RenderFps:F1} / {value.AverageFrameIntervalMs:F2} ms\nDirectX Editor loop: none";
     }
 
     private async Task RunAutomatedDiagnosticsAsync(string outputPath)
@@ -405,7 +581,23 @@ public partial class MainWindow : Window
         using (var bitmap = new System.Drawing.Bitmap(64, 64)) bitmap.Save(tempImage);
         try
         {
-            foreach (var kind in new[] { "Image", "Text", "Clock", "Date" }) foreach (var count in new[] { 1, 3, 10 }) foreach (var mode in new[] { "Burst", "Paced" })
+            _project = _archive.CreateProject("Pan regression"); _sceneEditor = new(_project.Scene); var panSelection = _sceneEditor.AddText(); _selectedId = panSelection.Id; RefreshAll();
+            var sceneBeforePan = JsonSerializer.Serialize(_project.Scene); var undoBeforePan = _sceneEditor.CanUndo; var redoBeforePan = _sceneEditor.CanRedo;
+            foreach (var panZoom in new[] { 50, 100, 200 })
+            {
+                SetViewportZoom(panZoom); ViewportPanTransform.X = 0; ViewportPanTransform.Y = 0; _dragProfiler.Reset(); BeginPan(new(10, 20)); UpdatePan(new(110, 95)); EndPan(); var panMetrics = _dragProfiler.Snapshot();
+                if (ViewportPanTransform.X != 100 || ViewportPanTransform.Y != 75) throw new InvalidOperationException($"Viewport pan speed changed at {panZoom}% zoom.");
+                if (_selectedId != panSelection.Id) throw new InvalidOperationException("Viewport pan changed selection.");
+                if (panMetrics.CanvasRebuilds != 0 || panMetrics.VisualsCreated != 0 || panMetrics.BitmapLoads != 0) throw new InvalidOperationException("Viewport pan rebuilt canvas visuals or reloaded a bitmap.");
+                if (JsonSerializer.Serialize(_project.Scene) != sceneBeforePan || _sceneEditor.CanUndo != undoBeforePan || _sceneEditor.CanRedo != redoBeforePan) throw new InvalidOperationException("Viewport pan changed scene or undo state.");
+            }
+            ClearSelection(); if (_selectedId is not null || JsonSerializer.Serialize(_project.Scene) != sceneBeforePan || _sceneEditor.CanUndo != undoBeforePan || _sceneEditor.CanRedo != redoBeforePan) throw new InvalidOperationException("Empty-area deselection changed scene or undo state.");
+            var sceneBeforeZoom = JsonSerializer.Serialize(_project.Scene);
+            ZoomBox.Text = "20%"; CommitZoomText(); if (_viewportZoomPercent != 50) throw new InvalidOperationException("Viewport zoom minimum clamp failed."); ZoomBox.Text = "500"; CommitZoomText(); if (_viewportZoomPercent != 250) throw new InvalidOperationException("Viewport zoom maximum clamp failed."); ZoomBox.Text = "137"; CommitZoomText(); if (_viewportZoomPercent != 137) throw new InvalidOperationException("Viewport zoom manual value failed.");
+            SetViewportZoom(100); ChangeViewportZoomByWheel(120); if (_viewportZoomPercent != 110) throw new InvalidOperationException("Viewport wheel-up step failed."); ChangeViewportZoomByWheel(-120); if (_viewportZoomPercent != 100) throw new InvalidOperationException("Viewport wheel-down step failed.");
+            if (JsonSerializer.Serialize(_project.Scene) != sceneBeforeZoom) throw new InvalidOperationException("Viewport zoom changed scene data.");
+            var operations = new (string Name, TransformOperation Operation, TransformModifiers Modifiers)[] { ("Move", TransformOperation.Move, TransformModifiers.None), ("Resize", TransformOperation.BottomRight, TransformModifiers.None), ("AltResize", TransformOperation.BottomRight, TransformModifiers.Alt), ("CtrlResize", TransformOperation.BottomRight, TransformModifiers.Control), ("AltCtrlResize", TransformOperation.BottomRight, TransformModifiers.Alt | TransformModifiers.Control), ("RotateSnap", TransformOperation.Rotate, TransformModifiers.None) };
+            foreach (var zoom in new[] { 50, 75, 100, 150, 200, 250 }) foreach (var kind in new[] { "Image", "Text", "Clock", "Date" }) foreach (var count in new[] { 1, 3, 10, 50 }) foreach (var operation in operations) foreach (var mode in new[] { "Burst", "Paced" })
             {
                 _project = _archive.CreateProject($"Profile {kind} {count}"); _sceneEditor = new(_project.Scene); _selectedId = null;
                 for (var index = 0; index < count; index++)
@@ -413,9 +605,15 @@ public partial class MainWindow : Window
                     GameObject item = kind switch { "Image" => _sceneEditor.AddImage(_archive.ImportAsset(_project, tempImage), $"Image {index}", new(256, 256)), "Text" => _sceneEditor.AddText(), "Clock" => _sceneEditor.AddClock(), _ => _sceneEditor.AddDate() };
                     item.Transform.Position = new(20 + index * 35, 20 + index * 25); _selectedId = item.Id;
                 }
-                RefreshAll(); var selected = Selected!; _transformTool.Begin(selected, TransformOperation.Move, Vector2.Zero); _dragProfiler.Reset(); var samples = mode == "Burst" ? 120 : 40;
-                for (var sample = 0; sample < samples; sample++) { ProcessTransformMove(new(sample * 3, sample * 2), TransformModifiers.None); if (mode == "Paced") await Dispatcher.Yield(DispatcherPriority.Render); }
-                _transformTool.End(); results.Add(new { Kind = kind, ObjectCount = count, Mode = mode, Metrics = _dragProfiler.Snapshot() });
+                SetViewportZoom(zoom); RefreshAll(); var selected = Selected!; _activeTransformOperation = operation.Operation; var center = new Vector2(selected.Transform.Position.X + selected.Transform.Size.X / 2, selected.Transform.Position.Y + selected.Transform.Size.Y / 2); var start = operation.Operation == TransformOperation.Rotate ? new Vector2(center.X + 100, center.Y) : operation.Operation == TransformOperation.Move ? Vector2.Zero : new Vector2(selected.Transform.Position.X + selected.Transform.Size.X, selected.Transform.Position.Y + selected.Transform.Size.Y);
+                _transformTool.Begin(selected, operation.Operation, start); _dragProfiler.Reset(); var samples = mode == "Burst" ? 120 : 40;
+                for (var sample = 0; sample < samples; sample++)
+                {
+                    Vector2 point; if (operation.Operation == TransformOperation.Rotate) { var radians = (80 + sample * .5f) * MathF.PI / 180; point = new(center.X + 100 * MathF.Cos(radians), center.Y + 100 * MathF.Sin(radians)); } else point = new(start.X + sample * 1.5f, start.Y + sample);
+                    ProcessTransformMove(point, operation.Modifiers); if (mode == "Paced") await Dispatcher.Yield(DispatcherPriority.Render);
+                }
+                _transformTool.End(); var metrics = _dragProfiler.Snapshot(); if (metrics.CanvasRebuilds != 0 || metrics.VisualsCreated != 0 || metrics.BitmapLoads != 0) throw new InvalidOperationException($"Incremental drag regression: rebuilds={metrics.CanvasRebuilds}, visuals={metrics.VisualsCreated}, bitmaps={metrics.BitmapLoads}.");
+                results.Add(new { Zoom = zoom, Kind = kind, ObjectCount = count, Operation = operation.Name, Mode = mode, Metrics = metrics });
             }
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!); File.WriteAllText(outputPath, JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -426,6 +624,8 @@ public partial class MainWindow : Window
     private static string F(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     private static string FriendlyName(string value) => string.IsNullOrWhiteSpace(value) ? "Image" : char.ToUpperInvariant(value[0]) + value[1..];
     private static BitmapImage LoadBitmap(string path) { var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.UriSource = new Uri(path); image.EndInit(); image.Freeze(); return image; }
+    private BitmapSource LoadBitmapCached(string path) { if (_bitmapCache.TryGetValue(path, out var cached)) return cached; var image = LoadBitmap(path); _bitmapCache[path] = image; if (_profilingEnabled) _dragProfiler.BitmapLoaded(); return image; }
     private static string RuntimePath() => Path.Combine(AppContext.BaseDirectory, "MawgliWallpaper.Runtime.exe");
     private sealed record MonitorChoice(string Label, string? DeviceName);
+    private sealed record AssetBrowserItem(Asset Asset, BitmapSource? Thumbnail);
 }

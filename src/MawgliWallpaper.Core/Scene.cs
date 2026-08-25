@@ -33,7 +33,29 @@ public abstract class Component
 
 public sealed class ImageComponent : Component
 {
+    public Guid AssetId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string AssetPath { get; set; } = string.Empty;
+}
+
+public enum AssetType { Unknown, Image, Font, Audio, Animation, Shader }
+
+public sealed class ImageMetadata
+{
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public string Format { get; set; } = string.Empty;
+    public bool HasAlpha { get; set; }
+}
+
+public sealed class Asset
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = string.Empty;
+    public AssetType Type { get; set; } = AssetType.Unknown;
+    public string RelativePath { get; set; } = string.Empty;
+    public long FileSize { get; set; }
+    public ImageMetadata? Image { get; set; }
 }
 
 public enum TextAlignment { Left, Center, Right }
@@ -106,10 +128,11 @@ public readonly record struct Vector2(float X, float Y)
 
 public sealed class WallpaperProject
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     public int Version { get; set; } = CurrentVersion;
     public string Name { get; set; } = "Untitled";
     public Resolution Resolution { get; set; } = new();
+    public List<Asset> Assets { get; set; } = [];
     public Scene Scene { get; set; } = new();
 }
 
