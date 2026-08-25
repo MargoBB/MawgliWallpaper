@@ -58,6 +58,13 @@ public sealed class Asset
     public ImageMetadata? Image { get; set; }
 }
 
+public sealed class AssetFolder
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = string.Empty;
+    public string RelativePath { get; set; } = string.Empty;
+}
+
 public enum TextAlignment { Left, Center, Right }
 
 public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
@@ -133,6 +140,7 @@ public sealed class WallpaperProject
     public string Name { get; set; } = "Untitled";
     public Resolution Resolution { get; set; } = new();
     public List<Asset> Assets { get; set; } = [];
+    public List<AssetFolder> AssetFolders { get; set; } = [];
     public Scene Scene { get; set; } = new();
 }
 

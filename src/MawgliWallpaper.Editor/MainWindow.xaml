@@ -68,12 +68,12 @@
                 </GroupBox>
                 <GroupBox Grid.Row="1" Header="ASSETS" Foreground="White">
                     <DockPanel>
-                        <Button DockPanel.Dock="Top" Content="Import Image..." Click="ImportAsset_Click" Padding="7" Margin="3"/>
-                        <TextBox x:Name="AssetSearchBox" DockPanel.Dock="Top" Margin="3" Padding="5" TextChanged="AssetSearch_Changed" ToolTip="Search assets"/>
-                        <TextBlock x:Name="AssetDetailsText" DockPanel.Dock="Bottom" Margin="5" Foreground="#B8C0D0" TextWrapping="Wrap"/>
+                        <WrapPanel x:Name="AssetBreadcrumb" DockPanel.Dock="Top" Margin="3"/>
+                        <Grid DockPanel.Dock="Top" Margin="3"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox x:Name="AssetSearchBox" Padding="5" TextChanged="AssetSearch_Changed" ToolTip="Search all assets"/><Button Grid.Column="1" Content="📁+" Click="NewAssetFolder_Click" Padding="7,3" Margin="4,0,0,0" ToolTip="New Folder"/></Grid>
+                        <Button DockPanel.Dock="Top" Content="Import Image..." Click="ImportAsset_Click" Padding="5" Margin="3"/>
                         <ListBox x:Name="AssetList" Background="#202532" Foreground="White" BorderThickness="0" AllowDrop="True" SelectionChanged="AssetList_SelectionChanged" PreviewMouseLeftButtonDown="AssetList_MouseDown" PreviewMouseMove="AssetList_MouseMove" MouseDoubleClick="AssetList_DoubleClick" DragOver="AssetList_DragOver" Drop="AssetList_Drop">
-                            <ListBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="3"><Border Width="52" Height="40" Background="#11151E" Margin="0,0,8,0"><Image Source="{Binding Thumbnail}" Stretch="Uniform"/></Border><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Asset.Name}"/><TextBlock Text="{Binding Asset.Type}" Foreground="#8D95A8" FontSize="11"/></StackPanel></StackPanel></DataTemplate></ListBox.ItemTemplate>
-                            <ListBox.ContextMenu><ContextMenu Background="White"><MenuItem Header="Import..." Click="ImportAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Rename" Click="RenameAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Delete" Click="DeleteAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Reveal in Explorer" Click="RevealAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Properties" Click="AssetProperties_Click" Style="{StaticResource PopupMenuItem}"/></ContextMenu></ListBox.ContextMenu>
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="3"><Border Width="42" Height="34" Background="#11151E" Margin="0,0,7,0"><Grid><Image Source="{Binding Thumbnail}" Stretch="Uniform"/><TextBlock Text="{Binding Icon}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Name}"/><TextBlock Text="{Binding Location}" Foreground="#8D95A8" FontSize="10"/></StackPanel></StackPanel></DataTemplate></ListBox.ItemTemplate>
+                            <ListBox.ContextMenu><ContextMenu Background="White"><MenuItem Header="Open / Preview" Click="OpenAssetEntry_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="New Folder" Click="NewAssetFolder_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Rename" Click="RenameAssetEntry_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Delete" Click="DeleteAssetEntry_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Reveal in Explorer" Click="RevealAsset_Click" Style="{StaticResource PopupMenuItem}"/><MenuItem Header="Properties" Click="AssetProperties_Click" Style="{StaticResource PopupMenuItem}"/></ContextMenu></ListBox.ContextMenu>
                         </ListBox>
                     </DockPanel>
                 </GroupBox>
@@ -102,6 +102,12 @@
             <GroupBox Grid.Column="2" Header="INSPECTOR" Foreground="White" Margin="10,0,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="10">
                     <TextBlock x:Name="NoSelectionText" Text="No object selected" Foreground="#8D95A8" HorizontalAlignment="Center" Margin="0,25"/>
+                    <StackPanel x:Name="AssetInspectorPanel" Visibility="Collapsed">
+                        <TextBlock Text="ASSET PROPERTIES" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <Border Height="170" Background="#11151E" BorderBrush="#343B4C" BorderThickness="1" Margin="0,0,0,12"><Grid><Image x:Name="AssetInspectorPreview" Stretch="Uniform"/><TextBlock x:Name="MissingAssetInspectorText" Text="⚠ Missing Asset" Foreground="Orange" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Grid></Border>
+                        <TextBlock x:Name="AssetInspectorName" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                        <TextBlock x:Name="AssetInspectorDetails" TextWrapping="Wrap"/>
+                    </StackPanel>
                     <StackPanel x:Name="InspectorPanel">
                         <TextBlock Text="Name"/><TextBox x:Name="NameBox" Tag="Name" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,4,0,14"/>
                         <StackPanel x:Name="TextInspectorPanel">

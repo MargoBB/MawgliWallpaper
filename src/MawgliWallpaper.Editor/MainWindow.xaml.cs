@@ -54,7 +54,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<Guid, Border> _objectVisuals = [];
     private readonly Dictionary<string, BitmapSource> _bitmapCache = new(StringComparer.OrdinalIgnoreCase);
     private WpfPoint _assetDragStart;
-    private Guid? _assetDragId;
+    private AssetDragPayload? _assetDragPayload;
+    private string _assetFolderPath = "Assets";
+    private Guid? _selectedAssetId;
     private readonly Dictionary<TransformOperation, Ellipse> _transformHandles = [];
     private Line? _rotationGuide;
     private TransformOperation _activeTransformOperation;
@@ -144,7 +146,7 @@ public partial class MainWindow : Window
 
     private void New_Click(object sender, RoutedEventArgs e)
     {
-        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null;
+        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null; _selectedAssetId = null; _assetFolderPath = "Assets";
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene); SetDirty(false); RefreshAll("New scene");
     }
 
@@ -153,11 +155,11 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog { Filter = "Static Images|*.png;*.jpg;*.jpeg;*.bmp" }; if (dialog.ShowDialog() != true) return;
         var asset = ImportImageAsset(dialog.FileName); if (asset is null) return; var item = _sceneEditor.AddImage(asset.Id, asset.Name, new Vector2(asset.Image!.Width, asset.Image.Height)); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added object: {item.Name}");
     }
-    private Asset? ImportImageAsset(string path)
+    private Asset? ImportImageAsset(string path, string? folderPath = null)
     {
-        var conflict = _project.Assets.Any(x => Path.GetFileName(x.RelativePath).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)); var action = AssetConflictAction.KeepBoth;
+        folderPath ??= _assetFolderPath; var conflict = _project.Assets.Any(x => ParentAssetPath(x.RelativePath).Equals(folderPath, StringComparison.OrdinalIgnoreCase) && Path.GetFileName(x.RelativePath).Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)); var action = AssetConflictAction.KeepBoth;
         if (conflict) { var choice = MessageBox.Show("An asset with this file name already exists.\n\nYes: Replace\nNo: Keep Both\nCancel: Cancel", "Import Asset", MessageBoxButton.YesNoCancel, MessageBoxImage.Question); action = choice switch { MessageBoxResult.Yes => AssetConflictAction.Replace, MessageBoxResult.No => AssetConflictAction.KeepBoth, _ => AssetConflictAction.Cancel }; }
-        var asset = _assetManager.ImportImage(_project, path, action); if (asset is not null) { _bitmapCache.Clear(); SetDirty(true); RefreshAssetBrowser(); StatusText.Text = $"Imported asset: {asset.Name}"; } return asset;
+        var asset = _assetManager.ImportImage(_project, path, action, folderPath); if (asset is not null) { _bitmapCache.Clear(); SetDirty(true); RefreshAssetBrowser(); StatusText.Text = $"Imported asset: {asset.Name}"; } return asset;
     }
     private void ImportAsset_Click(object sender, RoutedEventArgs e) { var dialog = new OpenFileDialog { Filter = "Image Assets|*.png;*.jpg;*.jpeg;*.bmp", Multiselect = true }; if (dialog.ShowDialog() != true) return; foreach (var path in dialog.FileNames) ImportImageAsset(path); }
     private void AddText_Click(object sender, RoutedEventArgs e) => SelectCreated(_sceneEditor.AddText());
@@ -201,7 +203,7 @@ public partial class MainWindow : Window
 
     private void CloseProject_Click(object sender, RoutedEventArgs e)
     {
-        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null;
+        if (!ConfirmDiscard()) return; _loaded?.Dispose(); _loaded = null; _bitmapCache.Clear(); _projectPath = null; _selectedId = null; _selectedAssetId = null; _assetFolderPath = "Assets";
         _project = _archive.CreateProject("Untitled"); _sceneEditor = new(_project.Scene); SetDirty(false); RefreshAll("Project closed");
     }
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
@@ -209,36 +211,48 @@ public partial class MainWindow : Window
     private void Load_Click(object sender, RoutedEventArgs e)
     {
         if (!ConfirmDiscard()) return; var dialog = new OpenFileDialog { Filter = "Mawgli Wallpaper Project|*.mwp" }; if (dialog.ShowDialog() != true) return;
-        var next = _archive.Load(dialog.FileName); _loaded?.Dispose(); _bitmapCache.Clear(); _loaded = next; _project = next.Project; _sceneEditor = new(_project.Scene); _projectPath = dialog.FileName;
+        var next = _archive.Load(dialog.FileName); _loaded?.Dispose(); _bitmapCache.Clear(); _loaded = next; _project = next.Project; _sceneEditor = new(_project.Scene); _projectPath = dialog.FileName; _selectedAssetId = null; _assetFolderPath = "Assets";
         _selectedId = _project.Scene.Objects.FirstOrDefault()?.Id; SetDirty(false); RefreshAll($"Loaded: {_project.Name}");
     }
 
     private void RefreshAssetBrowser()
     {
-        var search = AssetSearchBox.Text.Trim(); var selected = (AssetList.SelectedItem as AssetBrowserItem)?.Asset.Id;
-        AssetList.ItemsSource = _project.Assets.Where(x => search.Length == 0 || x.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).Select(x => new AssetBrowserItem(x, AssetThumbnail(x))).ToList();
-        if (selected is Guid id) AssetList.SelectedItem = ((IEnumerable<AssetBrowserItem>)AssetList.ItemsSource).FirstOrDefault(x => x.Asset.Id == id);
+        if (!_assetFolderPath.Equals("Assets", StringComparison.OrdinalIgnoreCase) && !_project.AssetFolders.Any(x => x.RelativePath.Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase))) _assetFolderPath = "Assets";
+        var search = AssetSearchBox.Text.Trim(); var entries = new List<AssetBrowserEntry>();
+        if (search.Length == 0)
+        {
+            entries.AddRange(_project.AssetFolders.Where(x => ParentAssetPath(x.RelativePath).Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForFolder(x)));
+            entries.AddRange(_project.Assets.Where(x => ParentAssetPath(x.RelativePath).Equals(_assetFolderPath, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForAsset(x, AssetThumbnail(x), string.Empty)));
+        }
+        else entries.AddRange(_assetManager.Search(_project, search).OrderBy(x => x.Name).Select(x => AssetBrowserEntry.ForAsset(x, AssetThumbnail(x), ParentAssetPath(x.RelativePath)["Assets".Length..].Trim('/'))));
+        AssetList.ItemsSource = entries; if (_selectedAssetId is Guid id) AssetList.SelectedItem = entries.FirstOrDefault(x => x.Asset?.Id == id); RefreshBreadcrumb();
     }
+    private void RefreshBreadcrumb() { AssetBreadcrumb.Children.Clear(); var parts = _assetFolderPath.Split('/'); var path = string.Empty; foreach (var part in parts) { path = path.Length == 0 ? part : $"{path}/{part}"; var target = path; var button = new System.Windows.Controls.Button { Content = part, Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(1) }; button.Click += (_, _) => { _assetFolderPath = target; AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); }; AssetBreadcrumb.Children.Add(button); if (part != parts[^1]) AssetBreadcrumb.Children.Add(new TextBlock { Text = "/", Margin = new Thickness(2), VerticalAlignment = VerticalAlignment.Center }); } }
     private BitmapSource? AssetThumbnail(Asset asset) { if (!_assetManager.TryResolve(_project, asset.Id, out var path)) return null; return LoadBitmapCached(path); }
     private void AssetSearch_Changed(object sender, TextChangedEventArgs e) => RefreshAssetBrowser();
-    private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) { AssetDetailsText.Text = string.Empty; return; } var image = item.Asset.Image; AssetDetailsText.Text = $"{item.Asset.Name}\n{item.Asset.Type}  {image?.Width}×{image?.Height}  {image?.Format}\n{item.Asset.FileSize:N0} bytes  Alpha: {(image?.HasAlpha == true ? "Yes" : "No")}"; }
-    private void AssetList_MouseDown(object sender, MouseButtonEventArgs e) { _assetDragStart = e.GetPosition(AssetList); _assetDragId = (AssetList.SelectedItem as AssetBrowserItem)?.Asset.Id; }
-    private void AssetList_MouseMove(object sender, WpfMouseEventArgs e) { if (e.LeftButton != MouseButtonState.Pressed || _assetDragId is not Guid id) return; var point = e.GetPosition(AssetList); if (Math.Abs(point.X - _assetDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _assetDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return; System.Windows.DragDrop.DoDragDrop(AssetList, id, WpfDragDropEffects.Copy); _assetDragId = null; }
-    private void AssetList_DragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
-    private void AssetList_Drop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] paths) return; foreach (var path in paths.Where(IsSupportedImage)) ImportImageAsset(path); e.Handled = true; }
-    private void SceneCanvas_AssetDragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetData(typeof(Guid)) is Guid id && _project.Assets.Any(x => x.Id == id) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
-    private void SceneCanvas_AssetDrop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(typeof(Guid)) is not Guid id || _project.Assets.FirstOrDefault(x => x.Id == id) is not { Image: not null } asset) return; var point = e.GetPosition(SceneCanvas); var item = _sceneEditor.AddImage(asset.Id, asset.Name, new(asset.Image.Width, asset.Image.Height)); item.Transform.Position = new((float)point.X, (float)point.Y); _selectedId = item.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; }
-    private void AssetList_DoubleClick(object sender, MouseButtonEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item || !_assetManager.TryResolve(_project, item.Asset.Id, out var path)) return; var window = new Window { Owner = this, Title = item.Asset.Name, Width = 800, Height = 600, Background = Brushes.Black, Content = new System.Windows.Controls.Image { Source = LoadBitmapCached(path), Stretch = Stretch.Uniform } }; window.ShowDialog(); }
-    private void DeleteAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) return; var usages = _assetManager.UsageCount(_project, item.Asset.Id); if (MessageBox.Show(usages > 0 ? $"This asset is used by {usages} objects.\n\nDelete anyway?" : "Delete this asset?", "Delete Asset", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return; _assetManager.Delete(_project, item.Asset.Id); _bitmapCache.Clear(); SetDirty(true); RefreshAll("Asset deleted"); }
-    private void RenameAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserItem item) return; var name = Prompt("Rename Asset", item.Asset.Name); if (name is null || !_assetManager.Rename(_project, item.Asset.Id, name)) return; SetDirty(true); RefreshAssetBrowser(); }
-    private void RevealAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserItem item && _assetManager.TryResolve(_project, item.Asset.Id, out var path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-    private void AssetProperties_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserItem item) MessageBox.Show(AssetDetailsText.Text + $"\nAssetId: {item.Asset.Id}\nPath: {item.Asset.RelativePath}", "Asset Properties", MessageBoxButton.OK, MessageBoxImage.Information); }
+    private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserEntry { Asset: not null } entry) { _selectedAssetId = null; RefreshInspector(); return; } _selectedAssetId = entry.Asset.Id; _selectedId = null; HierarchyList.SelectedItem = null; UpdateSelectionVisuals(); RefreshInspector(); }
+    private void AssetList_MouseDown(object sender, MouseButtonEventArgs e) { _assetDragStart = e.GetPosition(AssetList); _assetDragPayload = FindListItem(e.OriginalSource as DependencyObject)?.DataContext is AssetBrowserEntry entry ? new(entry.Asset?.Id ?? entry.Folder!.Id, entry.Folder is not null) : null; }
+    private void AssetList_MouseMove(object sender, WpfMouseEventArgs e) { if (e.LeftButton != MouseButtonState.Pressed || _assetDragPayload is not { } payload) return; var point = e.GetPosition(AssetList); if (Math.Abs(point.X - _assetDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _assetDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return; System.Windows.DragDrop.DoDragDrop(AssetList, payload, WpfDragDropEffects.Move); _assetDragPayload = null; }
+    private string DropFolder(WpfDragEventArgs e) => FindListItem(e.OriginalSource as DependencyObject)?.DataContext is AssetBrowserEntry { Folder: not null } entry ? entry.Folder.RelativePath : _assetFolderPath;
+    private void AssetList_DragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) || e.Data.GetDataPresent(typeof(AssetDragPayload)) ? WpfDragDropEffects.Move : WpfDragDropEffects.None; e.Handled = true; }
+    private void AssetList_Drop(object sender, WpfDragEventArgs e) { var target = DropFolder(e); if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] paths) foreach (var path in paths.Where(IsSupportedImage)) ImportImageAsset(path, target); else if (e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload payload) { var changed = payload.IsFolder ? _assetManager.MoveFolder(_project, payload.Id, target) : _assetManager.MoveAsset(_project, payload.Id, target); if (changed) { SetDirty(true); RefreshAssetBrowser(); } } e.Handled = true; }
+    private void SceneCanvas_AssetDragOver(object sender, WpfDragEventArgs e) { e.Effects = e.Data.GetData(typeof(AssetDragPayload)) is AssetDragPayload { IsFolder: false } payload && _project.Assets.Any(x => x.Id == payload.Id) ? WpfDragDropEffects.Copy : WpfDragDropEffects.None; e.Handled = true; }
+    private void SceneCanvas_AssetDrop(object sender, WpfDragEventArgs e) { if (e.Data.GetData(typeof(AssetDragPayload)) is not AssetDragPayload { IsFolder: false } payload || _project.Assets.FirstOrDefault(x => x.Id == payload.Id) is not { Image: not null } asset) return; var point = e.GetPosition(SceneCanvas); var item = _sceneEditor.AddImage(asset.Id, asset.Name, new(asset.Image.Width, asset.Image.Height)); item.Transform.Position = new((float)point.X, (float)point.Y); _selectedAssetId = null; _selectedId = item.Id; SetDirty(true); RefreshAll($"Added {asset.Name} from Assets"); e.Handled = true; }
+    private void AssetList_DoubleClick(object sender, MouseButtonEventArgs e) { OpenSelectedAssetEntry(); }
+    private void OpenAssetEntry_Click(object sender, RoutedEventArgs e) => OpenSelectedAssetEntry();
+    private void OpenSelectedAssetEntry() { if (AssetList.SelectedItem is not AssetBrowserEntry entry) return; if (entry.Folder is not null) { _assetFolderPath = entry.Folder.RelativePath; AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); return; } if (entry.Asset is null) return; if (AssetSearchBox.Text.Length > 0) { _assetFolderPath = ParentAssetPath(entry.Asset.RelativePath); AssetSearchBox.Text = string.Empty; RefreshAssetBrowser(); return; } if (_assetManager.TryResolve(_project, entry.Asset.Id, out var path)) new Window { Owner = this, Title = entry.Asset.Name, Width = 800, Height = 600, Background = Brushes.Black, Content = new System.Windows.Controls.Image { Source = LoadBitmapCached(path), Stretch = Stretch.Uniform } }.ShowDialog(); }
+    private void NewAssetFolder_Click(object sender, RoutedEventArgs e) { var parent = AssetList.SelectedItem is AssetBrowserEntry { Folder: not null } entry ? entry.Folder.RelativePath : _assetFolderPath; var name = Prompt("New Folder", "New Folder"); if (name is null) return; try { _assetManager.CreateFolder(_project, parent, name); SetDirty(true); RefreshAssetBrowser(); } catch (InvalidDataException error) { MessageBox.Show(error.Message, "New Folder", MessageBoxButton.OK, MessageBoxImage.Warning); } }
+    private void RenameAssetEntry_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserEntry entry) return; var name = Prompt(entry.Folder is null ? "Rename Asset" : "Rename Folder", entry.Name); if (name is null) return; var changed = entry.Asset is not null ? _assetManager.Rename(_project, entry.Asset.Id, name) : _assetManager.RenameFolder(_project, entry.Folder!.Id, name); if (!changed) { MessageBox.Show("The name is invalid or already exists.", "Rename", MessageBoxButton.OK, MessageBoxImage.Warning); return; } _bitmapCache.Clear(); SetDirty(true); RefreshAssetBrowser(); RefreshInspector(); }
+    private void DeleteAssetEntry_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is not AssetBrowserEntry entry) return; if (entry.Asset is not null) { var usages = _assetManager.UsageCount(_project, entry.Asset.Id); if (MessageBox.Show(usages > 0 ? $"This asset is used by {usages} objects.\n\nDelete anyway?" : "Delete this asset?", "Delete Asset", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return; _assetManager.Delete(_project, entry.Asset.Id); _selectedAssetId = null; } else { var prefix = entry.Folder!.RelativePath + "/"; var assets = _project.Assets.Count(x => x.RelativePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)); var folders = _project.AssetFolders.Count(x => x.RelativePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)); if (MessageBox.Show($"This folder contains {assets} assets and {folders} subfolders.\n\nDelete folder and all contents?", "Delete Folder", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return; _assetManager.DeleteFolder(_project, entry.Folder.Id); } _bitmapCache.Clear(); SetDirty(true); RefreshAll("Asset entry deleted"); }
+    private void RevealAsset_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserEntry { Asset: not null } entry && _assetManager.TryResolve(_project, entry.Asset.Id, out var path)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
+    private void AssetProperties_Click(object sender, RoutedEventArgs e) { if (AssetList.SelectedItem is AssetBrowserEntry { Asset: not null } entry) { _selectedAssetId = entry.Asset.Id; RefreshInspector(); } }
     private static bool IsSupportedImage(string path) => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp";
+    private static string ParentAssetPath(string path) { path = path.Replace('\\', '/').Trim('/'); var index = path.LastIndexOf('/'); return index < 0 ? "Assets" : path[..index]; }
     private string? Prompt(string title, string value) { var box = new TextBox { Text = value, Margin = new Thickness(10) }; var ok = new System.Windows.Controls.Button { Content = "OK", IsDefault = true, Width = 80, Margin = new Thickness(5) }; var cancel = new System.Windows.Controls.Button { Content = "Cancel", IsCancel = true, Width = 80, Margin = new Thickness(5) }; var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right }; buttons.Children.Add(ok); buttons.Children.Add(cancel); var panel = new DockPanel(); DockPanel.SetDock(buttons, Dock.Bottom); panel.Children.Add(buttons); panel.Children.Add(box); var dialog = new Window { Owner = this, Title = title, Width = 360, Height = 140, WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, Content = panel }; ok.Click += (_, _) => dialog.DialogResult = true; return dialog.ShowDialog() == true ? box.Text : null; }
 
     private void Hierarchy_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (HierarchyList.SelectedItem is not GameObject item || _selectedId == item.Id) { UpdateCommandStates(); return; } _selectedId = item.Id; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}";
+        if (HierarchyList.SelectedItem is not GameObject item || _selectedId == item.Id) { UpdateCommandStates(); return; } _selectedAssetId = null; _selectedId = item.Id; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}";
     }
 
     private void Hierarchy_MouseDown(object sender, MouseButtonEventArgs e)
@@ -333,7 +347,7 @@ public partial class MainWindow : Window
     private void CanvasObject_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: Guid id } || _project.Scene.Objects.FirstOrDefault(x => x.Id == id) is not { } item) return;
-        _selectedId = id; BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); HierarchyList.SelectedItem = item; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}"; e.Handled = true;
+        _selectedAssetId = null; _selectedId = id; BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); HierarchyList.SelectedItem = item; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = $"Selected: {item.Name}"; e.Handled = true;
     }
     private void TransformHandle_MouseDown(object sender, MouseButtonEventArgs e)
     {
@@ -366,7 +380,7 @@ public partial class MainWindow : Window
     }
     private void ClearSelection()
     {
-        _selectedId = null; HierarchyList.SelectedItem = null; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = "Selection cleared";
+        _selectedAssetId = null; _selectedId = null; AssetList.SelectedItem = null; HierarchyList.SelectedItem = null; UpdateSelectionVisuals(); RefreshInspector(); UpdateCommandStates(); StatusText.Text = "Selection cleared";
     }
 
     private void CreateTransformHandles()
@@ -420,7 +434,12 @@ public partial class MainWindow : Window
 
     private void RefreshInspector()
     {
-        _updatingInspector = true; var item = Selected; NoSelectionText.Visibility = item is null ? Visibility.Visible : Visibility.Collapsed; InspectorPanel.Visibility = item is null ? Visibility.Collapsed : Visibility.Visible;
+        _updatingInspector = true; var item = Selected; var asset = _selectedAssetId is Guid assetId ? _project.Assets.FirstOrDefault(x => x.Id == assetId) : null; NoSelectionText.Visibility = item is null && asset is null ? Visibility.Visible : Visibility.Collapsed; InspectorPanel.Visibility = item is null ? Visibility.Collapsed : Visibility.Visible; AssetInspectorPanel.Visibility = asset is null ? Visibility.Collapsed : Visibility.Visible;
+        if (asset is not null)
+        {
+            var info = AssetInspectorInfo.From(asset); AssetInspectorName.Text = info.Name; AssetInspectorDetails.Text = $"Name\n{info.Name}\n\nType\n{info.Type}\n\nPath\n{info.Path}\n\nResolution\n{info.Width} × {info.Height}\n\nFormat\n{info.Format}\n\nAlpha\n{(info.HasAlpha ? "Yes" : "No")}\n\nFile Size\n{info.FileSize:N0} bytes\n\nAsset ID\n{info.AssetId}";
+            if (_assetManager.TryResolve(_project, asset.Id, out var path)) { AssetInspectorPreview.Source = LoadBitmapCached(path); MissingAssetInspectorText.Visibility = Visibility.Collapsed; } else { AssetInspectorPreview.Source = null; MissingAssetInspectorText.Visibility = Visibility.Visible; }
+        }
         if (item is not null)
         {
             NameBox.Text = item.Name; Xbox.Text = F(item.Transform.Position.X); Ybox.Text = F(item.Transform.Position.Y); WidthBox.Text = F(item.Transform.Size.X); HeightBox.Text = F(item.Transform.Size.Y);
@@ -627,5 +646,10 @@ public partial class MainWindow : Window
     private BitmapSource LoadBitmapCached(string path) { if (_bitmapCache.TryGetValue(path, out var cached)) return cached; var image = LoadBitmap(path); _bitmapCache[path] = image; if (_profilingEnabled) _dragProfiler.BitmapLoaded(); return image; }
     private static string RuntimePath() => Path.Combine(AppContext.BaseDirectory, "MawgliWallpaper.Runtime.exe");
     private sealed record MonitorChoice(string Label, string? DeviceName);
-    private sealed record AssetBrowserItem(Asset Asset, BitmapSource? Thumbnail);
+    private sealed record AssetDragPayload(Guid Id, bool IsFolder);
+    private sealed record AssetBrowserEntry(Asset? Asset, AssetFolder? Folder, BitmapSource? Thumbnail, string Icon, string Name, string Location)
+    {
+        public static AssetBrowserEntry ForFolder(AssetFolder folder) => new(null, folder, null, "📁", folder.Name, string.Empty);
+        public static AssetBrowserEntry ForAsset(Asset asset, BitmapSource? thumbnail, string location) => new(asset, null, thumbnail, string.Empty, asset.Name, location);
+    }
 }
