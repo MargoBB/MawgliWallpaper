@@ -1,18 +1,36 @@
-Mawgli Wallpaper Editor — Keyboard Shortcuts
+MAWGLI WALLPAPER EDITOR — ГОРЯЧИЕ КЛАВИШИ
+════════════════════════════════════════════════════════════
 
-Ctrl+N          New Project
-Ctrl+O          Open Project
-Ctrl+S          Save Project
-Ctrl+Shift+S    Save Project As
-Ctrl+Z          Undo
-Ctrl+Y          Redo
-Ctrl+D          Duplicate selected object
-Delete          Delete selected object (when a text field is not active)
-F3              Toggle Editor drag performance overlay
-Ctrl+0          Reset Editor viewport zoom to 100%
+Действие                                      Сочетание
+------------------------------------------------------------
+Новый проект                                  Ctrl+N
+Открыть проект                                Ctrl+O
+Сохранить проект                              Ctrl+S
+Сохранить проект как                          Ctrl+Shift+S
+Undo / Redo                                   Ctrl+Z / Ctrl+Y
+Duplicate выбранного GameObject               Ctrl+D
+Удалить выбранный GameObject                  Delete
+Диагностический overlay Editor                F3
+Вернуть Zoom к 100%                           Ctrl+0
 
-Transform modifiers
+VIEWPORT
+Zoom +10% / −10%                              Mouse Wheel
+Pan                                           Middle Mouse + Drag
+Pan                                           Space + Left Mouse + Drag
 
-Alt while resizing          Resize from the object center
-Ctrl while resizing         Preserve aspect ratio
-Alt+Ctrl while resizing     Resize from center and preserve aspect ratio
+TRANSFORM
+Move Object                                   Left Mouse + Drag по объекту
+Resize с сохранением пропорций                Drag углового handle
+Resize от центра, пропорции сохраняются       Alt + Drag handle
+Свободные Width и Height                      Ctrl + Drag handle
+Свободный Resize от центра                    Alt+Ctrl + Drag handle
+Rotate / Rotation Snap                        Drag оранжевого handle
+
+TIMELINE
+Copy выбранных keyframe                       Ctrl+C
+Paste keyframe в позицию playhead              Ctrl+V
+Duplicate выбранных keyframe                  Ctrl+D
+Удалить выбранные keyframe                    Delete
+
+Delete не работает при активном вводе в текстовом поле.
+Space не включает Pan, когда фокус находится в текстовом поле.

@@ -1,22 +1,185 @@
-Mawgli Wallpaper Editor — User Guide
+MAWGLI WALLPAPER
+Руководство пользователя
+════════════════════════════════════════════════════════════
 
-Projects
+1. НАЧАЛО РАБОТЫ И ИНТЕРФЕЙС
+─────────────────────────────
+Запустите MawgliWallpaper.Editor.exe. Editor создаёт композицию будущих обоев, настраивает объекты и ресурсы, сохраняет проект и явно запускает обои.
 
-Use File > New Project to create a scene. Open and save .mwp projects through the File menu. Save Project As creates a new project file without changing the scene model.
+Сверху находятся File, Edit, Help, отдельные Undo/Redo, выбор монитора, Apply Wallpaper и Disable Wallpaper. Слева сверху Scene — объекты и порядок слоёв; слева снизу Assets — ресурсы и папки; в центре Canvas; справа Inspector выбранного GameObject или Asset.
 
-Objects
+2. ПРОЕКТЫ И FILE
+─────────────────
+File > New Project (Ctrl+N) создаёт проект.
+File > Open Project... (Ctrl+O) открывает .mwp.
+File > Save Project (Ctrl+S) сохраняет проект.
+File > Save Project As... (Ctrl+Shift+S) сохраняет под новым именем.
+File > Close Project закрывает текущий проект и возвращает пустой.
+File > Exit закрывает Editor.
 
-Use Edit > Add Object to add an Image, Text, Clock, or Date object. Select objects in the Scene hierarchy or directly on the Canvas. Delete and Duplicate use the currently selected object.
+При несохранённых изменениях Editor предложит их сохранить. .mwp содержит сцену, реестр Assets, папки и импортированные ресурсы.
 
-Layers
+3. EDIT
+───────
+Edit > Undo/Redo использует ту же историю, что отдельные кнопки. Edit > Add Object создаёт Image, Text, Clock или Date. Delete удаляет выбранный GameObject, Duplicate создаёт его копию.
 
-The Scene panel order is the render order. Use Move Up and Move Down, or drag an item in the hierarchy, to change its Z-order. This does not create parent/child relationships.
+4. МОНИТОРЫ И WALLPAPER
+───────────────────────
+All Monitors применяет текущий проект ко всем обнаруженным мониторам. Можно выбрать конкретный Monitor. Apply Wallpaper сохраняет проект и явно запускает Runtime на рабочем столе. Disable Wallpaper останавливает активный Runtime.
 
-Transform
+Editor применяет текущий проект. Runtime поддерживает отдельные назначения monitor=project через командную строку, но отдельного редактора назначений в UI пока нет. Editor не включает автозапуск Windows автоматически.
 
-Drag a selected object to move it. Use corner handles to resize it and the orange handle to rotate it. Transform values can also be edited in the Inspector. Alt resizes from the center; Ctrl preserves aspect ratio.
+5. SCENE И GAMEOBJECT
+─────────────────────
+Scene — визуальный редактор композиции. Каждый элемент — GameObject с Name, Transform и компонентом Image, Text, Clock или Date.
 
-Wallpaper preview
+Создавайте объекты через Edit > Add Object. Выбирайте их в Scene или щелчком на Canvas. Выделение синхронизируется с Inspector. Щелчок по свободной области Preview снимает выделение. Delete или Delete Object удаляет объект; Ctrl+D создаёт копию. Группового выделения нескольких объектов сейчас нет.
 
-Choose All Monitors or a specific monitor, then use Apply Wallpaper. Disable Wallpaper stops the currently applied wallpaper runtime.
+6. TRANSFORM: MOVE, RESIZE, ROTATE
+──────────────────────────────────
+Move: левая кнопка + Drag по объекту меняет Position X/Y.
+Resize: Drag углового handle меняет Width/Height.
+Rotate: Drag оранжевого handle меняет Rotation.
 
+Точные Name, X, Y, Width, Height, Rotation и Opacity вводятся в Inspector. Один Transform Tool работает для Image, Text, Clock и Date.
+
+7. РЕЖИМЫ RESIZE
+─────────────────
+Без модификаторов: Resize сохраняет исходные пропорции; противоположный угол остаётся опорным.
+Alt: пропорции сохраняются, Resize идёт относительно центра.
+Ctrl: свободный Resize — Width и Height меняются независимо.
+Alt+Ctrl: свободные Width/Height меняются относительно центра.
+
+Пример: равномерно увеличить картинку — тяните угол без клавиш. Сделать только шире — Ctrl. Расширять обе стороны от центра — Alt+Ctrl.
+
+8. ROTATION SNAP
+────────────────
+При приближении примерно на 5° объект притягивается к 0°, 90°, 180°, 270° или 360°. После фиксации магнит удерживает угол при небольших колебаниях мыши. Продолжайте вращение: после выхода примерно за 8° от Snap-угла движение снова станет свободным. Разные пороги входа и выхода предотвращают дёргание.
+
+9. ZOOM И PAN
+─────────────
+Mouse Wheel меняет Zoom шагом 10%; диапазон 50–250%. Кнопки −/+ делают то же. В поле можно ввести, например, 137; значение будет ограничено диапазоном. Ctrl+0 возвращает 100%.
+
+100% — базовый Fit-масштаб, при котором сцена помещается в Preview, а не обязательный pixel-to-pixel. Zoom меняет только просмотр, не Size, Position, Rotation или .mwp.
+
+Middle Mouse + Drag или Space + Left Mouse + Drag выполняет Pan. Pan двигает viewport, но не GameObject. Move Object начинается на объекте и меняет Position; Pan перемещает всю область просмотра.
+
+10. SCENE HIERARCHY И Z-ORDER
+─────────────────────────────
+Scene показывает линейный порядок отрисовки, а не Parent/Child hierarchy. Move Up поднимает объект на строку выше и в порядке слоёв. Move Down опускает ниже. Это не физическое перемещение по Canvas.
+
+GameObject можно перетащить внутри Scene; Z-order меняется одним Undo-действием. Выбор в Scene и на Canvas связан.
+
+11. ТИПЫ ОБЪЕКТОВ
+─────────────────
+Image использует Asset изображения; создаётся через Add Object > Image или Drag & Drop Asset.
+Text показывает Content пользователя.
+Clock показывает время в формате HH:mm или HH:mm:ss.
+Date показывает дату в формате dd.MM.yyyy или d MMMM yyyy и использует выбранную Culture.
+
+Все типы одинаково выбираются, перемещаются, масштабируются, вращаются, дублируются и удаляются.
+
+12. ASSETS И ASSET BROWSER
+──────────────────────────
+Asset — импортированный ресурс проекта. Asset Browser компактен: небольшая thumbnail, имя и дерево папок. Большой Preview и подробности находятся в Inspector.
+
+Import Image... импортирует PNG, JPG/JPEG или BMP в текущую папку. Файл можно перетащить из Windows Explorer в Assets или на папку. Search ищет во всей структуре, даже внутри свёрнутых папок. Breadcrumb Assets / Characters / Pirates показывает текущее расположение.
+
+13. ПАПКИ
+─────────
+Кнопка 📁+ создаёт папку. Поддерживается любая глубина:
+
+Characters
+└── Pirates
+    └── Captains
+
+▶ — закрытая папка с содержимым, ▼ — открытая. У пустой папки стрелки нет: раскрывать нечего. После добавления первого Asset/Folder стрелка появляется сразу, после перемещения или удаления последнего — исчезает.
+
+Double Click или Right Click > Open открывает папку. Контекстное меню содержит New Folder, Rename и Delete. Удаление непустой папки после подтверждения удаляет зарегистрированные Assets внутри.
+
+14. ЦВЕТА ПАПОК
+────────────────
+Right Click Folder > Folder Color: Default, Blue, Green, Yellow, Orange, Red или Purple. Ровно шесть пользовательских цветов служат визуальными метками значка.
+
+Цвет не меняет Name, Path, содержимое, AssetId, Scene или Runtime. Цвет независим для каждой папки, сохраняется при Rename, Move, Save/Open и поддерживает Undo/Redo.
+
+15. DRAG & DROP
+───────────────
+Asset → Canvas создаёт Image GameObject; центр изображения появляется около Drop с учётом Zoom/Pan.
+Asset → Scene panel создаёт Image GameObject. Совпадающие имена становятся Tizian, Tizian 2, Tizian 3.
+Asset → Folder перемещает Asset; папка подсвечивается при Drag Over.
+Folder → Folder перемещает всю структуру; перенос внутрь себя/своего потомка запрещён.
+Windows Explorer → Assets/Folder импортирует поддерживаемое изображение в цель.
+
+AssetId — постоянный внутренний идентификатор. Rename/Move меняет имя или RelativePath существующего Asset, но не AssetId, поэтому использующие его GameObject не ломаются.
+
+16. INSPECTOR
+─────────────
+GameObject selected: Name; X, Y, Width, Height, Rotation, Opacity; свойства компонента и Text Style, если применимо.
+
+Asset selected: Preview, Name, Type, Path, Resolution, Format, Alpha, File Size и AssetId. При отсутствующем файле показывается Missing Asset вместо падения.
+
+17. TEXT И TEXT STYLE
+────────────────────
+Text имеет Content. Text, Clock и Date используют Font, Font Size, Color (#RRGGBB или #AARRGGBB), Bold, Italic, Underline и Alignment. Стили комбинируются.
+
+Alignment работает внутри bounds объекта: Left — слева, Center — по центру, Right — справа. Он не перемещает GameObject. Position задаётся X/Y, контейнер — Width/Height, прозрачность — Opacity.
+
+18. CLOCK
+─────────
+Edit > Add Object > Clock. Выберите HH:mm или HH:mm:ss. Font, Size, Color, Bold, Italic, Underline, Alignment и Transform работают как у Text.
+
+19. DATE
+────────
+Edit > Add Object > Date. Выберите dd.MM.yyyy или d MMMM yyyy. Culture (например ru-RU, uk-UA, en-US) управляет локалью. Остальные Text Style и Transform свойства общие.
+
+20. UNDO / REDO
+────────────────
+Ctrl+Z отменяет, Ctrl+Y возвращает поддерживаемое действие. История охватывает создание, удаление, Duplicate, Rename GameObject, Transform, свойства компонентов, Z-order и Folder Color.
+
+Zoom, Pan, selection и deselection не создают Undo. Операцию Asset Registry/структуры папок не следует считать отменяемой, если Undo не активировался после неё.
+
+21. HOTKEYS И ЖЕСТЫ
+───────────────────
+Ctrl+N          New Project
+Ctrl+O          Open Project
+Ctrl+S          Save Project
+Ctrl+Shift+S    Save Project As
+Ctrl+Z / Ctrl+Y Undo / Redo
+Ctrl+D          Duplicate GameObject
+Delete          Delete GameObject вне текстового поля
+Ctrl+0          Zoom 100%
+F3              Diagnostic overlay Editor
+Mouse Wheel     Zoom ±10%
+Middle Drag     Pan
+Space+Left Drag Pan
+Alt Resize      От центра, пропорции сохранены
+Ctrl Resize     Свободные Width/Height
+Alt+Ctrl Resize Свободный Resize от центра
+
+Help > Keyboard Shortcuts открывает краткую таблицу. Help > User Guide открывает этот файл. About Mawgli Wallpaper показывает версию.
+
+22. SAVE, RUNTIME И DISABLE
+──────────────────────────
+Apply Wallpaper вызывает Save; если пути нет, откроется Save Project As. Runtime загружает .mwp, находит изображения по AssetId и показывает сцену на рабочем столе выбранных мониторов.
+
+Disable Wallpaper завершает Runtime и удаляет wallpaper windows. Editor и проект остаются открыты.
+
+23. ANIMATION TIMELINE
+──────────────────────
+Откройте Timeline, создайте Animation Clip и добавляйте keyframe для Position, Scale, Rotation и Opacity.
+
+Keyframe можно выбирать по одному или группой через Ctrl+Click, перетаскивать по времени, удалять, копировать, вставлять в позицию playhead и дублировать. Copy/Paste создаёт независимые keyframe с новыми идентификаторами. Inspector редактирует значение выбранного keyframe.
+
+24. CURRENTLY NOT IMPLEMENTED
+─────────────────────────────
+GIF animation
+Audio reaction и FFT / music visualization
+Particle system / particle editor
+Shader system / Shader Editor
+Video playback
+Character animation
+Mouse reaction system
+Script sandbox
+
+Не рассчитывайте на эти возможности до их отдельной реализации.
