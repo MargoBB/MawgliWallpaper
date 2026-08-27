@@ -110,7 +110,7 @@ public sealed class DirectX11Renderer : IRenderer
         using (var brush = context.CreateSolidColorBrush(new Color4(style.Color.R / 255f, style.Color.G / 255f, style.Color.B / 255f, style.Color.A / 255f * Math.Clamp(transform.Opacity, 0, 1))))
         {
             format.TextAlignment = TextAlignmentMapping.ToDirectWrite(style.Alignment);
-            format.ParagraphAlignment = ParagraphAlignment.Center;
+            format.ParagraphAlignment = TextAlignmentMapping.ToDirectWrite(style.VerticalAlignment);
             format.WordWrapping = WordWrapping.Wrap;
             if (style.Underline && text.Length > 0)
             {

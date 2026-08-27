@@ -6,6 +6,8 @@ public sealed record AssetTreeItem(Guid Id, bool IsFolder, int Depth, bool HasCh
 
 public static class AssetTreeBuilder
 {
+    public static bool HasChildren(WallpaperProject project, AssetFolder folder) => project.AssetFolders.Any(x => Parent(x.RelativePath).Equals(folder.RelativePath, StringComparison.OrdinalIgnoreCase)) || project.Assets.Any(x => Parent(x.RelativePath).Equals(folder.RelativePath, StringComparison.OrdinalIgnoreCase));
+
     public static IReadOnlyList<AssetTreeItem> Build(WallpaperProject project, string rootPath, IReadOnlySet<Guid> expandedFolders, string? search = null)
     {
         search = search?.Trim();
@@ -21,7 +23,7 @@ public static class AssetTreeBuilder
     {
         foreach (var folder in project.AssetFolders.Where(x => Parent(x.RelativePath).Equals(parentPath, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var hasChildren = project.AssetFolders.Any(x => Parent(x.RelativePath).Equals(folder.RelativePath, StringComparison.OrdinalIgnoreCase)) || project.Assets.Any(x => Parent(x.RelativePath).Equals(folder.RelativePath, StringComparison.OrdinalIgnoreCase));
+            var hasChildren = HasChildren(project, folder);
             var expanded = expandedFolders.Contains(folder.Id); result.Add(new(folder.Id, true, depth, hasChildren, expanded, folder.Name, folder.RelativePath));
             if (expanded) AddChildren(project, folder.RelativePath, depth + 1, expandedFolders, result);
         }

@@ -26,6 +26,7 @@ public sealed class GameObject
 [JsonDerivedType(typeof(TextComponent), "text")]
 [JsonDerivedType(typeof(ClockComponent), "clock")]
 [JsonDerivedType(typeof(DateComponent), "date")]
+[JsonDerivedType(typeof(AnimationComponent), "animation")]
 public abstract class Component
 {
     public bool Enabled { get; set; } = true;
@@ -39,6 +40,7 @@ public sealed class ImageComponent : Component
 }
 
 public enum AssetType { Unknown, Image, Font, Audio, Animation, Shader }
+public enum AssetImportStatus { Imported, Missing, Invalid }
 
 public sealed class ImageMetadata
 {
@@ -55,6 +57,12 @@ public sealed class Asset
     public AssetType Type { get; set; } = AssetType.Unknown;
     public string RelativePath { get; set; } = string.Empty;
     public long FileSize { get; set; }
+    public string Extension { get; set; } = string.Empty;
+    public bool IsAnimated { get; set; }
+    public double? Duration { get; set; }
+    public int? FrameCount { get; set; }
+    public double? FrameRate { get; set; }
+    public AssetImportStatus ImportStatus { get; set; } = AssetImportStatus.Imported;
     public ImageMetadata? Image { get; set; }
 }
 
@@ -63,9 +71,13 @@ public sealed class AssetFolder
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
     public string RelativePath { get; set; } = string.Empty;
+    public AssetFolderColor Color { get; set; } = AssetFolderColor.Default;
 }
 
+public enum AssetFolderColor { Default, Blue, Green, Yellow, Orange, Red, Purple }
+
 public enum TextAlignment { Left, Center, Right }
+public enum VerticalTextAlignment { Top, Center, Bottom }
 
 public readonly record struct RgbaColor(byte R, byte G, byte B, byte A = 255)
 {
@@ -78,6 +90,7 @@ public sealed class TextStyle
     public float FontSize { get; set; } = 32;
     public RgbaColor Color { get; set; } = RgbaColor.White;
     public TextAlignment Alignment { get; set; } = TextAlignment.Center;
+    public VerticalTextAlignment VerticalAlignment { get; set; } = VerticalTextAlignment.Center;
     public bool Bold { get; set; }
     public bool Italic { get; set; }
     public bool Underline { get; set; }
@@ -90,6 +103,7 @@ public abstract class TextualComponent : Component
     [JsonIgnore] public float FontSize { get => Style.FontSize; set => Style.FontSize = value; }
     [JsonIgnore] public RgbaColor Color { get => Style.Color; set => Style.Color = value; }
     [JsonIgnore] public TextAlignment Alignment { get => Style.Alignment; set => Style.Alignment = value; }
+    [JsonIgnore] public VerticalTextAlignment VerticalAlignment { get => Style.VerticalAlignment; set => Style.VerticalAlignment = value; }
 
     [JsonPropertyName("fontFamily"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LegacyFontFamily { get => null; set { if (value is not null) Style.FontFamily = value; } }
@@ -110,12 +124,22 @@ public sealed class ClockComponent : TextualComponent
 {
     public ClockComponent() => Style.FontSize = 48;
     public string Format { get; set; } = "HH:mm";
+    public bool ShowSeconds { get; set; }
+    public bool Use24Hour { get; set; } = true;
 }
 
 public sealed class DateComponent : TextualComponent
 {
     public string Format { get; set; } = "d MMMM yyyy";
     public string Culture { get; set; } = string.Empty;
+}
+
+public sealed class AnimationComponent : Component
+{
+    public List<AnimationClip> Clips { get; set; } = [];
+    public Guid ActiveClipId { get; set; }
+    public bool HasBaseTransform { get; set; }
+    public Transform BaseTransform { get; set; } = new();
 }
 
 public sealed class Transform
@@ -135,7 +159,7 @@ public readonly record struct Vector2(float X, float Y)
 
 public sealed class WallpaperProject
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     public int Version { get; set; } = CurrentVersion;
     public string Name { get; set; } = "Untitled";
     public Resolution Resolution { get; set; } = new();

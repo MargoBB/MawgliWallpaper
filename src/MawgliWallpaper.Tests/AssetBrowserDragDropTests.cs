@@ -26,6 +26,17 @@ public sealed class AssetBrowserDragDropTests
     }
 
     [Fact]
+    public void ExpandabilityUpdatesImmediatelyWhenAssetsAndChildFoldersMoveOrDisappear()
+    {
+        using var scope = new ImageScope(); var archive = new ProjectArchive(); var manager = new AssetManager(archive); var project = archive.CreateProject("Dynamic Tree"); var folderA = manager.CreateFolder(project, "Assets", "A"); var folderB = manager.CreateFolder(project, "Assets", "B");
+        Assert.False(AssetTreeBuilder.HasChildren(project, folderA)); Assert.False(AssetTreeBuilder.HasChildren(project, folderB));
+        var asset = manager.ImportImage(project, scope.Path, folderPath: folderA.RelativePath)!; Assert.True(AssetTreeBuilder.HasChildren(project, folderA));
+        Assert.True(manager.MoveAsset(project, asset.Id, folderB.RelativePath)); Assert.False(AssetTreeBuilder.HasChildren(project, folderA)); Assert.True(AssetTreeBuilder.HasChildren(project, folderB));
+        Assert.True(manager.Delete(project, asset.Id)); Assert.False(AssetTreeBuilder.HasChildren(project, folderB));
+        var child = manager.CreateFolder(project, folderA.RelativePath, "Child"); Assert.True(AssetTreeBuilder.HasChildren(project, folderA)); Assert.True(manager.MoveFolder(project, child.Id, folderB.RelativePath)); Assert.False(AssetTreeBuilder.HasChildren(project, folderA)); Assert.True(AssetTreeBuilder.HasChildren(project, folderB));
+    }
+
+    [Fact]
     public void MoveAndSaveLoadPreserveAssetIdSceneReferenceAndRuntimeResolution()
     {
         using var scope = new ImageScope(); var archive = new ProjectArchive(); var manager = new AssetManager(archive); var project = archive.CreateProject("Move Runtime"); var source = manager.CreateFolder(project, "Assets", "Source"); var target = manager.CreateFolder(project, "Assets", "Target"); var child = manager.CreateFolder(project, source.RelativePath, "Nested"); var asset = manager.ImportImage(project, scope.Path, folderPath: child.RelativePath)!; var originalId = asset.Id; var item = AssetSceneDropService.CreateImage(new SceneEditor(project.Scene), asset);

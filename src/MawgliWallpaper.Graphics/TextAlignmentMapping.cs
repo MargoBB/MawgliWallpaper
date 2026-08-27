@@ -11,4 +11,12 @@ public static class TextAlignmentMapping
         TextAlignment.Right => Vortice.DirectWrite.TextAlignment.Trailing,
         _ => Vortice.DirectWrite.TextAlignment.Center
     };
+
+    public static Vortice.DirectWrite.ParagraphAlignment ToDirectWrite(VerticalTextAlignment alignment) => alignment switch
+    {
+        VerticalTextAlignment.Top=>Vortice.DirectWrite.ParagraphAlignment.Near,
+        VerticalTextAlignment.Center=>Vortice.DirectWrite.ParagraphAlignment.Center,
+        VerticalTextAlignment.Bottom=>Vortice.DirectWrite.ParagraphAlignment.Far,
+        _=>Vortice.DirectWrite.ParagraphAlignment.Center
+    };
 }

@@ -1,5 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.IO.Compression;
+using System.Text.Json;
 using MawgliWallpaper.Core;
 using MawgliWallpaper.ProjectSystem;
 
@@ -64,6 +66,62 @@ public sealed class AssetManagerTests
     public void SharedResourceObjectCountsStillLoadBitmapOnce(int count)
     {
         var cache = new AssetCache<object>(); var id = Guid.NewGuid(); for (var index = 0; index < count; index++) cache.Get(id, () => new object()); Assert.Equal(1, cache.DiskLoads); Assert.Equal(count - 1, cache.CacheHits);
+    }
+
+    [Fact]
+    public void TenAssetsAcrossFiftyObjectsDecodeOnlyTenResources()
+    {
+        var cache=new AssetCache<object>(); var ids=Enumerable.Range(0,10).Select(_=>Guid.NewGuid()).ToArray();
+        for (var index=0;index<50;index++) cache.Get(ids[index%ids.Length],()=>new object());
+        Assert.Equal(10,cache.DiskLoads); Assert.Equal(40,cache.CacheHits); Assert.Equal(10,cache.Count);
+    }
+
+    [Fact]
+    public void CacheReferenceLifetimeUnloadsOnlyUnusedAssets()
+    {
+        var cache=new AssetCache<object>(); var used=Guid.NewGuid(); var unused=Guid.NewGuid();
+        var first=cache.Acquire(used,()=>new object()); var second=cache.Acquire(used,()=>new object()); cache.Get(unused,()=>new object());
+        Assert.Same(first,second); Assert.Equal(2,cache.ReferenceCount(used)); Assert.Equal(1,cache.UnloadUnused()); Assert.Equal(1,cache.Count);
+        Assert.True(cache.Release(used)); Assert.Equal(0,cache.UnloadUnused()); Assert.True(cache.Release(used)); Assert.Equal(1,cache.UnloadUnused()); Assert.Equal(0,cache.Count);
+    }
+
+    [Fact]
+    public void ReplacePreservesAssetIdObjectReferencesAndAnimation()
+    {
+        using var scope=new AssetTestScope(); var original=scope.Image("old.png",true); var replacement=scope.Image("new.bmp",false); var archive=new ProjectArchive(); var project=archive.CreateProject("Replace"); var asset=archive.ImportImage(project,original)!; var editor=new SceneEditor(project.Scene); var item=editor.AddImage(asset.Id,"Shared",new(12,8)); item.Components.Add(new AnimationComponent { Clips=[new AnimationClip { Name="Move",Tracks=[new AnimationTrack { TargetObjectId=item.Id,Property=AnimationProperty.PositionX,Keyframes=[new Keyframe { Time=0,Value=1 },new Keyframe { Time=1,Value=2 }] }] }] });
+        var objectId=item.Id; Assert.True(archive.ReplaceAsset(project,asset.Id,replacement));
+        Assert.Equal(asset.Id,project.Assets.Single().Id); Assert.Equal(objectId,project.Scene.Objects.Single().Id); Assert.Equal(asset.Id,project.Scene.Objects.Single().GetComponent<ImageComponent>()!.AssetId); Assert.Single(project.Scene.Objects.Single().GetComponent<AnimationComponent>()!.Clips); Assert.Equal(".bmp",asset.Extension); Assert.Equal(AssetImportStatus.Imported,asset.ImportStatus);
+    }
+
+    [Fact]
+    public void ImportReplaceAndDeleteParticipateInExistingUndoRedoHistory()
+    {
+        using var scope=new AssetTestScope(); var first=scope.Image("first.png",true); var second=scope.Image("second.bmp",false); var archive=new ProjectArchive(); var project=archive.CreateProject("History"); var sceneHistory=new SceneEditor(project.Scene); var history=new AssetHistoryService(sceneHistory,new AssetManager(archive),project);
+        var asset=history.ImportImage(first)!; var id=asset.Id; Assert.True(sceneHistory.CanUndo); Assert.True(sceneHistory.Undo()); Assert.Empty(project.Assets); Assert.True(sceneHistory.Redo()); Assert.Equal(id,project.Assets.Single().Id);
+        Assert.True(history.Replace(id,second)); Assert.Equal(".bmp",project.Assets.Single().Extension); Assert.True(sceneHistory.Undo()); Assert.Equal(".png",project.Assets.Single().Extension); Assert.True(sceneHistory.Redo()); Assert.Equal(".bmp",project.Assets.Single().Extension);
+        Assert.True(history.Delete(id)); Assert.Empty(project.Assets); Assert.True(sceneHistory.Undo()); Assert.Equal(id,project.Assets.Single().Id); Assert.True(sceneHistory.Redo()); Assert.Empty(project.Assets);
+    }
+
+    [Fact]
+    public void MissingAssetLoadsProjectAndKeepsReferencesWithMissingStatus()
+    {
+        using var scope=new AssetTestScope(); var archive=new ProjectArchive(); var project=archive.CreateProject("Missing"); var id=Guid.NewGuid(); project.Assets.Add(new Asset { Id=id,Name="gone",Type=AssetType.Image,RelativePath="Assets/Images/gone.png",Extension=".png" }); new SceneEditor(project.Scene).AddImage(id,"Gone",new(12,8)); var path=Path.Combine(scope.Root,"missing.mwp"); archive.Save(project,path);
+        using var loaded=archive.Load(path); Assert.Equal(AssetImportStatus.Missing,loaded.Project.Assets.Single().ImportStatus); Assert.Equal(id,loaded.Project.Scene.Objects.Single().GetComponent<ImageComponent>()!.AssetId); Assert.False(archive.TryResolveAsset(loaded.Project,id,out _));
+    }
+
+    [Fact]
+    public void MetadataAndFutureAnimationFieldsRoundTripWithoutEnablingPlayback()
+    {
+        using var scope=new AssetTestScope(); var archive=new ProjectArchive(); var project=archive.CreateProject("Metadata"); var asset=archive.ImportImage(project,scope.Image("still.png",true))!; asset.IsAnimated=true; asset.Duration=2.5; asset.FrameCount=30; asset.FrameRate=12; var path=Path.Combine(scope.Root,"metadata.mwp"); archive.Save(project,path);
+        using var loaded=archive.Load(path); var actual=loaded.Project.Assets.Single(); Assert.Equal(".png",actual.Extension); Assert.True(actual.IsAnimated); Assert.Equal(2.5,actual.Duration); Assert.Equal(30,actual.FrameCount); Assert.Equal(12,actual.FrameRate); Assert.Equal(AssetImportStatus.Imported,actual.ImportStatus);
+    }
+
+    [Fact]
+    public void LegacyAbsoluteAssetPathLoadsAndMigratesMetadataWithoutMovingSource()
+    {
+        using var scope=new AssetTestScope(); var source=scope.Image("legacy.png",true); var archive=new ProjectArchive(); var project=archive.CreateProject("Legacy absolute"); var asset=archive.ImportImage(project,source)!; var path=Path.Combine(scope.Root,"legacy.mwp"); archive.Save(project,path); asset.RelativePath=source;
+        using (var zip=ZipFile.Open(path,ZipArchiveMode.Update)) { zip.GetEntry("project.json")!.Delete(); var manifest=zip.CreateEntry("project.json"); using var stream=manifest.Open(); JsonSerializer.Serialize(stream,project,new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
+        using var loaded=archive.Load(path); var migrated=loaded.Project.Assets.Single(); Assert.Equal(asset.Id,migrated.Id); Assert.Equal("Assets/Images/legacy.png",migrated.RelativePath); Assert.DoesNotContain(scope.Root,migrated.RelativePath,StringComparison.OrdinalIgnoreCase); Assert.True(archive.TryResolveAsset(loaded.Project,migrated.Id,out var resolved)); Assert.Equal(source,resolved); Assert.True(File.Exists(source));
     }
 
     private sealed class AssetTestScope : IDisposable

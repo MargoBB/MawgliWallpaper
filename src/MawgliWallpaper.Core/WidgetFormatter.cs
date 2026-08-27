@@ -25,6 +25,22 @@ public static class WidgetFormatter
         }
     }
 
+    public static bool TryParseVerticalAlignment(string? value, out VerticalTextAlignment alignment)
+    {
+        switch (value)
+        {
+            case "Top": alignment=VerticalTextAlignment.Top; return true;
+            case "Center": alignment=VerticalTextAlignment.Center; return true;
+            case "Bottom": alignment=VerticalTextAlignment.Bottom; return true;
+            default: alignment=VerticalTextAlignment.Center; return false;
+        }
+    }
+
+    public static string StandardClockFormat(bool use24Hour,bool showSeconds) => use24Hour ? (showSeconds ? "HH:mm:ss" : "HH:mm") : (showSeconds ? "hh:mm:ss tt" : "hh:mm tt");
+
+    public static float HorizontalOffset(float boundsWidth,float contentWidth,TextAlignment alignment) => alignment switch { TextAlignment.Left=>0,TextAlignment.Center=>(boundsWidth-contentWidth)/2,TextAlignment.Right=>boundsWidth-contentWidth,_=>0 };
+    public static float VerticalOffset(float boundsHeight,float contentHeight,VerticalTextAlignment alignment) => alignment switch { VerticalTextAlignment.Top=>0,VerticalTextAlignment.Center=>(boundsHeight-contentHeight)/2,VerticalTextAlignment.Bottom=>boundsHeight-contentHeight,_=>0 };
+
     public static string Clock(ClockComponent component, ITimeProvider time) => Clock(component, time.LocalNow);
     public static string Clock(ClockComponent component, DateTime value)
         => SafeFormat(value, component.Format, "HH:mm", CultureInfo.CurrentCulture);
