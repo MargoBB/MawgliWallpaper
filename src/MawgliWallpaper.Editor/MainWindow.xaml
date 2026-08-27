@@ -50,6 +50,7 @@
                 <Button DockPanel.Dock="Left" Content="Apply Wallpaper" Click="Apply_Click" Style="{StaticResource ToolbarButton}"/>
                 <Button DockPanel.Dock="Left" Content="Disable Wallpaper" Click="Disable_Click" Style="{StaticResource ToolbarButton}"/>
                 <Button x:Name="TimelineToggleButton" DockPanel.Dock="Left" Content="Timeline" Click="TimelineToggle_Click" Style="{StaticResource ToolbarButton}"/>
+                <ToggleButton x:Name="InteractionPreviewButton" DockPanel.Dock="Left" Content="Interaction Preview" Checked="InteractionPreview_Changed" Unchecked="InteractionPreview_Changed" Margin="5,0" Padding="9,4"/>
             </DockPanel>
         </Border>
         <StatusBar DockPanel.Dock="Bottom" Background="#202532" Foreground="White"><TextBlock x:Name="StatusText" Text="Ready"/><Separator/><TextBlock x:Name="DirtyText"/></StatusBar>
@@ -82,7 +83,7 @@
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="TimelineSplitterRow" Height="0"/><RowDefinition x:Name="TimelineRow" Height="0"/></Grid.RowDefinitions>
                 <Border Background="#090B10" BorderBrush="#343B4C" BorderThickness="1" ClipToBounds="True">
-                    <Grid x:Name="PreviewViewport" Background="Transparent" ClipToBounds="True" PreviewMouseWheel="PreviewViewport_MouseWheel" PreviewMouseDown="PreviewViewport_MouseDown" PreviewMouseMove="PreviewViewport_MouseMove" PreviewMouseUp="PreviewViewport_MouseUp" SizeChanged="PreviewViewport_SizeChanged">
+                    <Grid x:Name="PreviewViewport" Background="Transparent" ClipToBounds="True" PreviewMouseWheel="PreviewViewport_MouseWheel" PreviewMouseDown="PreviewViewport_MouseDown" PreviewMouseMove="PreviewViewport_MouseMove" PreviewMouseUp="PreviewViewport_MouseUp" MouseLeave="PreviewViewport_MouseLeave" SizeChanged="PreviewViewport_SizeChanged">
                         <Grid x:Name="ViewportContentHost" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Grid.RenderTransform><TranslateTransform x:Name="ViewportPanTransform"/></Grid.RenderTransform>
                             <Canvas x:Name="SceneCanvas" Width="1920" Height="1080" Background="#F2F2F2" HorizontalAlignment="Center" VerticalAlignment="Center" AllowDrop="True" DragOver="SceneCanvas_AssetDragOver" Drop="SceneCanvas_AssetDrop" MouseLeftButtonDown="SceneCanvas_MouseDown" MouseMove="SceneCanvas_MouseMove" MouseLeftButtonUp="SceneCanvas_MouseUp">
@@ -141,6 +142,22 @@
                             <TextBlock Text="Style"/><WrapPanel Margin="0,3,0,8"><CheckBox x:Name="BoldBox" Content="Bold" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed" Margin="0,0,10,0"/><CheckBox x:Name="ItalicBox" Content="Italic" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed" Margin="0,0,10,0"/><CheckBox x:Name="UnderlineBox" Content="Underline" Checked="TextStyleCheck_Changed" Unchecked="TextStyleCheck_Changed"/></WrapPanel>
                             <TextBlock Text="Horizontal Alignment"/><ComboBox x:Name="TextAlignmentBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,8"><ComboBoxItem Content="Left"/><ComboBoxItem Content="Center"/><ComboBoxItem Content="Right"/></ComboBox>
                             <TextBlock Text="Vertical Alignment"/><ComboBox x:Name="VerticalAlignmentBox" SelectionChanged="WidgetCombo_Changed" Margin="0,3,0,14"><ComboBoxItem Content="Top"/><ComboBoxItem Content="Center"/><ComboBoxItem Content="Bottom"/></ComboBox>
+                        </StackPanel>
+                        <StackPanel x:Name="InteractionInspectorPanel" Margin="0,0,0,14">
+                            <TextBlock Text="INTERACTION" FontWeight="Bold" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="InteractionEnabledBox" Content="Enable Interaction" Checked="InteractionEnabled_Changed" Unchecked="InteractionEnabled_Changed" Margin="0,0,0,8"/>
+                            <TextBlock Text="On Click"/><ComboBox x:Name="OnClickActionBox" Tag="LeftClick" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Mouse Move"/><ComboBox x:Name="OnMoveActionBox" Tag="MouseMove" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Mouse Enter"/><ComboBox x:Name="OnEnterActionBox" Tag="MouseEnter" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Mouse Leave"/><ComboBox x:Name="OnLeaveActionBox" Tag="MouseLeave" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Mouse Down"/><ComboBox x:Name="OnDownActionBox" Tag="LeftMouseDown" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Mouse Up"/><ComboBox x:Name="OnUpActionBox" Tag="LeftMouseUp" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Right Click"/><ComboBox x:Name="OnRightActionBox" Tag="RightClick" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="On Middle Click"/><ComboBox x:Name="OnMiddleActionBox" Tag="MiddleClick" SelectionChanged="InteractionAction_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="Animation"/><ComboBox x:Name="InteractionClipBox" DisplayMemberPath="Name" SelectionChanged="InteractionClip_Changed" Margin="0,3,0,7"/>
+                            <TextBlock Text="Selected binding parameters" Margin="0,8,0,0"/><TextBlock x:Name="InteractionSelectedEventText" Text="On Click" Foreground="#8D95A8"/>
+                            <TextBlock Text="Value / X / Time"/><TextBox x:Name="InteractionValueBox" Tag="Value" LostKeyboardFocus="InteractionValue_Commit" KeyDown="InteractionValue_KeyDown" Margin="0,3,0,7"/>
+                            <TextBlock Text="Y (Move / Scale)"/><TextBox x:Name="InteractionValueYBox" Tag="ValueY" LostKeyboardFocus="InteractionValue_Commit" KeyDown="InteractionValue_KeyDown" Margin="0,3,0,0"/>
                         </StackPanel>
                         <TextBlock Text="TRANSFORM" FontWeight="Bold" Margin="0,0,0,8"/>
                         <TextBlock Text="X"/><TextBox x:Name="Xbox" Tag="X" LostKeyboardFocus="Inspector_Commit" KeyDown="Inspector_KeyDown" Margin="0,3,0,8"/>

@@ -171,7 +171,15 @@ Disable Wallpaper завершает Runtime и удаляет wallpaper windows
 
 Keyframe можно выбирать по одному или группой через Ctrl+Click, перетаскивать по времени, удалять, копировать, вставлять в позицию playhead и дублировать. Copy/Paste создаёт независимые keyframe с новыми идентификаторами. Inspector редактирует значение выбранного keyframe.
 
-24. CURRENTLY NOT IMPLEMENTED
+24. INTERACTION PREVIEW
+───────────────────────
+Выбранный GameObject может иметь Interaction bindings для Mouse Down, Mouse Up, Click, Mouse Move, Mouse Enter и Mouse Leave. В Inspector включите Interaction, выберите Event, Action и при необходимости Animation Clip или числовые параметры.
+
+Поддерживаются Play, Stop, Toggle, Set Time и Reset Animation через существующую Timeline, а также временные Preview-actions Move, Rotate, Scale и Set Opacity. Interaction Preview запускает события; при его выключении Select, Move, Resize, Rotate, Zoom и Pan работают в обычном режиме редактирования.
+
+Interaction сохраняется в .mwp и копируется вместе с GameObject. Preview не изменяет Base State, keyframes или Undo/Redo.
+
+25. CURRENTLY NOT IMPLEMENTED
 ─────────────────────────────
 GIF animation
 Audio reaction и FFT / music visualization
@@ -179,7 +187,6 @@ Particle system / particle editor
 Shader system / Shader Editor
 Video playback
 Character animation
-Mouse reaction system
 Script sandbox
 
 Не рассчитывайте на эти возможности до их отдельной реализации.

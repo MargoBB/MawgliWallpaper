@@ -27,6 +27,7 @@ public sealed class GameObject
 [JsonDerivedType(typeof(ClockComponent), "clock")]
 [JsonDerivedType(typeof(DateComponent), "date")]
 [JsonDerivedType(typeof(AnimationComponent), "animation")]
+[JsonDerivedType(typeof(InteractionComponent), "interaction")]
 public abstract class Component
 {
     public bool Enabled { get; set; } = true;
@@ -140,6 +141,23 @@ public sealed class AnimationComponent : Component
     public Guid ActiveClipId { get; set; }
     public bool HasBaseTransform { get; set; }
     public Transform BaseTransform { get; set; } = new();
+}
+
+public enum InteractionEventType { MouseEnter, MouseLeave, MouseMove, LeftMouseDown, LeftMouseUp, LeftClick, RightClick, MiddleClick, DoubleClick }
+public enum InteractionActionType { None, PlayAnimation, StopAnimation, ToggleAnimation, SetAnimationTime, ResetAnimation, Move, Rotate, Scale, SetOpacity }
+public sealed class InteractionBinding
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public bool Enabled { get; set; } = true;
+    public InteractionActionType Action { get; set; }
+    public Guid AnimationClipId { get; set; }
+    public double Value { get; set; }
+    public double ValueY { get; set; }
+}
+public sealed class InteractionComponent : Component
+{
+    public Dictionary<InteractionEventType, InteractionBinding> Bindings { get; set; } = [];
+    public InteractionBinding Binding(InteractionEventType eventType) { if (!Bindings.TryGetValue(eventType,out var binding)) Bindings[eventType]=binding=new(); return binding; }
 }
 
 public sealed class Transform

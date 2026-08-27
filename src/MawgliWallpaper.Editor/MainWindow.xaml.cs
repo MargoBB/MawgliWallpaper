@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _widgetTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Dictionary<Guid, TextBlock> _widgetPreviews = [];
     private readonly Dictionary<Guid, Border> _objectVisuals = [];
+    private readonly InteractionInputController _interactionInput = new();
     private readonly Dictionary<string, BitmapSource> _bitmapCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly AssetCache<BitmapSource> _assetBitmapCache = new();
     private WpfPoint _assetDragStart;
@@ -107,16 +108,17 @@ public partial class MainWindow : Window
     private void PreviewViewport_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateBaseFitScale();
     private void PreviewViewport_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Left && _spacePanActive)
+        if (e.ChangedButton == MouseButton.Left && _spacePanActive || e.ChangedButton == MouseButton.Middle && InteractionPreviewButton.IsChecked!=true)
         {
             BeginPan(e.GetPosition(PreviewViewport)); e.Handled = true; return;
         }
+        if (ProcessInteractionDown(e)) { e.Handled=true; return; }
         if (e.ChangedButton == MouseButton.Left && ReferenceEquals(e.OriginalSource, PreviewViewport)) { ClearSelection(); e.Handled = true; }
     }
-    private void PreviewViewport_MouseMove(object sender, WpfMouseEventArgs e) { if (_panning) { UpdatePan(e.GetPosition(PreviewViewport)); e.Handled = true; } }
+    private void PreviewViewport_MouseMove(object sender, WpfMouseEventArgs e) { if (_panning) { UpdatePan(e.GetPosition(PreviewViewport)); e.Handled = true; return; } if (ProcessInteractionMove(e)) e.Handled=true; }
     private void PreviewViewport_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_panning || e.ChangedButton is not (MouseButton.Middle or MouseButton.Left)) return; EndPan(); e.Handled = true;
+        if (_panning && e.ChangedButton is MouseButton.Middle or MouseButton.Left) { EndPan(); e.Handled=true; return; } if (ProcessInteractionUp(e)) e.Handled=true;
     }
     private void BeginPan(WpfPoint point)
     {
@@ -369,6 +371,7 @@ public partial class MainWindow : Window
 
     private void CanvasObject_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (InteractionPreviewButton.IsChecked==true) return;
         if (sender is not FrameworkElement { Tag: Guid id } || _project.Scene.Objects.FirstOrDefault(x => x.Id == id) is not { } item) return;
         SelectCanvasObject(item); BeginTransform(item, TransformOperation.Move, e.GetPosition(SceneCanvas)); e.Handled = true;
     }
@@ -490,6 +493,7 @@ public partial class MainWindow : Window
             if (clock is not null) { var standard=clock.Format is "HH:mm" or "HH:mm:ss" or "hh:mm tt"; ClockFormatBox.Text=standard ? clock.Format : "Custom..."; ClockCustomFormatBox.Text=clock.Format; ClockCustomFormatPanel.Visibility=standard ? Visibility.Collapsed : Visibility.Visible; }
             if (date is not null) { DateFormatBox.Text = date.Format; DateCultureBox.Text = date.Culture; }
             var style = WidgetStyle(item); if (style is not null) { FontFamilyBox.Text = style.FontFamily; FontFamilyBox.ToolTip=IsInstalledFont(style.FontFamily) ? null : $"Font not installed. Preview uses Segoe UI; saved name remains {style.FontFamily}."; FontSizeBox.Text = F(style.FontSize); TextColorBox.Text = ColorText(style.Color); TextAlignmentBox.Text = style.Alignment.ToString(); VerticalAlignmentBox.Text=style.VerticalAlignment.ToString(); BoldBox.IsChecked = style.Bold; ItalicBox.IsChecked = style.Italic; UnderlineBox.IsChecked = style.Underline; }
+            RefreshInteractionInspector(item);
         }
         _updatingInspector = false;
     }
@@ -659,6 +663,7 @@ public partial class MainWindow : Window
         try
         {
             results.Add(RunStage5AAssetFoundationSmoke(tempImage));
+            results.Add(RunStage5InteractionSmoke(tempImage));
             results.Add(await RunStage3DWidgetSmoke());
             results.Add(RunGlobalTimelinePreviewSmoke());
             results.Add(RunInspectorKeyframeCommitTrace());

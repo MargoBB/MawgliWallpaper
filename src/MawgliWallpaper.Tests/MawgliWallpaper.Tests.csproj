@@ -32,6 +32,7 @@
     <Compile Include="..\MawgliWallpaper.Editor\AssetTreeBuilder.cs" Link="Editor\AssetTreeBuilder.cs" />
     <Compile Include="..\MawgliWallpaper.Editor\AssetSceneDropService.cs" Link="Editor\AssetSceneDropService.cs" />
     <Compile Include="..\MawgliWallpaper.Editor\AnimationTimelineEditor.cs" Link="Editor\AnimationTimelineEditor.cs" />
+    <Compile Include="..\MawgliWallpaper.Editor\InteractionInputController.cs" Link="Editor\InteractionInputController.cs" />
   </ItemGroup>
 
 </Project>

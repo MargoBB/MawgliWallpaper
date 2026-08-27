@@ -142,6 +142,7 @@ public sealed class SceneEditor
             ClockComponent clock => new ClockComponent { Enabled = clock.Enabled, Format = clock.Format, ShowSeconds=clock.ShowSeconds, Use24Hour=clock.Use24Hour, Style = CloneStyle(clock.Style) },
             DateComponent date => new DateComponent { Enabled = date.Enabled, Format = date.Format, Culture = date.Culture, Style = CloneStyle(date.Style) },
             AnimationComponent animation => new AnimationComponent { Enabled = animation.Enabled, ActiveClipId = animation.ActiveClipId, HasBaseTransform=animation.HasBaseTransform, BaseTransform=CloneTransform(animation.BaseTransform), Clips = animation.Clips.Select(clip => CloneClip(clip, newId ? source.Id : null, clone.Id)).ToList() },
+            InteractionComponent interaction => CloneInteraction(interaction),
             _ => throw new NotSupportedException($"Unsupported component: {component.GetType().Name}")
         });
         return clone;
@@ -154,6 +155,7 @@ public sealed class SceneEditor
     private static bool SameTransform(Transform a, Transform b) => a.Position == b.Position && a.Size == b.Size && a.Scale == b.Scale && a.Rotation == b.Rotation && a.Opacity == b.Opacity;
     private static Transform CloneTransform(Transform value) => new() { Position=value.Position,Size=value.Size,Scale=value.Scale,Rotation=value.Rotation,Opacity=value.Opacity };
     private static TextStyle CloneStyle(TextStyle style) => new() { FontFamily = style.FontFamily, FontSize = style.FontSize, Color = style.Color, Alignment = style.Alignment, VerticalAlignment=style.VerticalAlignment, Bold = style.Bold, Italic = style.Italic, Underline = style.Underline };
+    private static InteractionComponent CloneInteraction(InteractionComponent source) => new() { Enabled=source.Enabled, Bindings=source.Bindings.ToDictionary(pair=>pair.Key,pair=>new InteractionBinding { Id=Guid.NewGuid(),Enabled=pair.Value.Enabled,Action=pair.Value.Action,AnimationClipId=pair.Value.AnimationClipId,Value=pair.Value.Value,ValueY=pair.Value.ValueY }) };
     private static AnimationClip CloneClip(AnimationClip clip, Guid? sourceId, Guid cloneId) => new() { Id = clip.Id, Name = clip.Name, Duration = clip.Duration, Loop = clip.Loop, Tracks = clip.Tracks.Select(track => new AnimationTrack { Id = track.Id, TargetObjectId = sourceId.HasValue && track.TargetObjectId == sourceId.Value ? cloneId : track.TargetObjectId, Property = track.Property, Keyframes = track.Keyframes.Select(key => new Keyframe { Id = key.Id, Time = key.Time, Value = key.Value, ValueY=key.ValueY, Interpolation = key.Interpolation }).ToList() }).ToList() };
     private interface IEditorChange { IEditorChange Apply(SceneEditor editor); }
     private sealed record SceneChange(Scene Snapshot) : IEditorChange
